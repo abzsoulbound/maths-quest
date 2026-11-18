@@ -279,7 +279,7 @@ struct Year2ShapeQuestionTests {
         }
 
         let name = Year2ShapeQuestion(kind: .name, figureIndex: hexagon)
-        #expect(name.text == "What is this shape called?")
+        #expect(name.text == "What is the special name for this shape?")
         for answer in ["hexagon", "Hexagon", "HEXAGON", " hexagon ", "hexa gon"] {
             #expect(name.evaluate(answer) == .correct, "\(answer)")
         }

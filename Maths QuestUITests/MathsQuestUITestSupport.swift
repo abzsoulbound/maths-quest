@@ -55,7 +55,16 @@ class MathsQuestUITestCase: XCTestCase {
         "Put each number in its own box.",
         "Type just the number, then pick the unit.",
         "Type just the number.",
-        "Turning it doesn't change what shape it is.",
+        // Batch FB-G: the turned square's message (it was "Turning it doesn't change what shape it is."), and the
+        // names that are true but less special, or that people use in different ways, which the UI tests type.
+        "Diamond is an everyday word for it. What is its maths name?",
+        "Yes, it is a rhombus!",
+        "Yes, it is a rectangle!",
+        "Yes, it is a parallelogram!",
+        "Yes, it is a quadrilateral!",
+        "Yes, it is a polygon!",
+        "People use the word kite in different ways.",
+        "People use the word isosceles in different ways.",
         // Stage 9C Batch 2: Algebra answers that are right but written another way, or equal but not simplified,
         // asked for again. As VoiceOver reads them, which is how XCUITest finds them.
         "Write x as a whole number, without a decimal point.",

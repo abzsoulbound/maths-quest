@@ -13,10 +13,11 @@ import XCTest
 /// - Geometry: a perimeter or an area typed with its unit, "24cm" ("Type just the number, then pick the unit.").
 /// - Volume: a cube or cuboid typed with its unit, "125cm3" ("Type just the number.").
 /// - Ratio: two numbers in one box, "2:3" ("Put each number in its own box.").
-/// - Shapes: "diamond" or "rhombus" for the square, which is drawn standing on a corner ("Turning it doesn't change
-///   what shape it is."). Batch FB-D reworded this and added a hint card saying what a square is; it is checked here
+/// - Shapes: "diamond" for the square, which is drawn standing on a corner ("Diamond is an everyday word for it. What
+///   is its maths name?" since batch FB-G). Batch FB-D added a hint card saying what a square is; it is checked here
 ///   and in more detail in FeedbackBatchFBDUITests.swift, which also checks one Ratio box left empty (asked for again
-///   since FB-D).
+///   since FB-D). "Rhombus" was asked for again the same way until batch FB-G, which says it is true but less special:
+///   see FeedbackBatchFBGUITests.swift.
 ///
 /// Right answers written as a child might write them are accepted, and the same answers naming the wrong angle, glass
 /// or bar are still wrong:
@@ -342,25 +343,31 @@ final class FeedbackBatchFBBUITests: FeedbackBatchUITestCase {
         try checkTheTurnedSquare(largestText: true)
     }
 
-    /// "What is this shape called?" for the square, which is drawn standing on a corner. "diamond" and "Rhombus" are
-    /// asked for again, with the hint card from batch FB-D; "triangle" is wrong; "a square" is right.
+    /// "What is the special name for this shape?" for the square, which is drawn standing on a corner. "diamond" and
+    /// "A diamond" are asked for again, with the hint card from batch FB-D; since the FB-G corrections the message stays
+    /// until the answer is changed, so after the first it is checked still there, with the hint, six seconds after
+    /// Enter, and gone once the second is typed. "triangle" is wrong; "a square" is right. ("Rhombus" is asked for again
+    /// differently since batch FB-G: see FeedbackBatchFBGUITests.swift.)
     private func checkTheTurnedSquare(largestText: Bool) throws {
         if largestText {
             extraLaunchArguments = Self.largestText
         }
         let size = largestText ? ", largest text" : ""
-        // One question in 18 names the square.
-        try findQuestion(in: "Shapes", inYear: 2, attempts: 150) { () -> Bool? in
-            guard text("What is this shape called?").waitForExistence(timeout: 2) else { return nil }
-            let corners = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Corner'"))
-            return corners.count == 4 ? true : nil
-        }
+        openShapes(on: "name:square")
         let start = currentPoints()
 
-        for (attempt, answer) in ["diamond", "Rhombus"].enumerated() {
+        for (attempt, answer) in ["diamond", "A diamond"].enumerated() {
+            let when = "Shapes\(size), \"\(answer)\""
             replaceText(in: answerField, with: answer)
-            checkAskedAgain(Self.turnedSquare, "Shapes\(size), \"\(answer)\"", points: start,
+            let entered = Date()
+            checkAskedAgain(Self.turnedSquare, when, points: start,
                             boxes: [(answerField, answer)], checkReadable: attempt == 0, hint: Self.turnedSquareHint)
+            if attempt == 0 {
+                checkMessageStays(Self.turnedSquare, since: entered, until: Self.longAfterATimer, when)
+                XCTAssertTrue(hintCard.exists, "\(when): the hint went while the message stayed.")
+                XCTAssertEqual(typedText(in: answerField), answer, "\(when): the answer box changed.")
+                assertPoints(start)
+            }
         }
 
         answer("triangle", expecting: .incorrect)
@@ -456,7 +463,8 @@ class FeedbackBatchUITestCase: MathsQuestUITestCase {
     static let oneNumberPerBox = "Put each number in its own box."
     static let numberThenUnit = "Type just the number, then pick the unit."
     static let justTheNumber = "Type just the number."
-    static let turnedSquare = "Turning it doesn't change what shape it is."
+    /// Batch FB-G's wording; it was "Turning it doesn't change what shape it is." from FB-B.
+    static let turnedSquare = "Diamond is an everyday word for it. What is its maths name?"
     /// Batch FB-D: the hint shown with `turnedSquare`, as VoiceOver reads it on its card after "Hint: ".
     static let turnedSquareHint = "It still has 4 equal sides and 4 right angles, like the corners of a book. What is it called?"
 
@@ -601,6 +609,177 @@ class FeedbackBatchUITestCase: MathsQuestUITestCase {
             XCTAssertEqual(typedText(in: box), text, "\(when): the answer was changed, so it can't be put right.",
                            file: file, line: line)
         }
+    }
+
+    // MARK: Shapes, named (FB-G corrections)
+
+    /// The Debug-only setting that names the first Shapes question (`UITestShapesQuestion` in the app), such as
+    /// "name:square". The app reads it only in a launch for UI testing, which every launch here is, and only for the
+    /// first question: every question after it is random.
+    static let shapesQuestionArgument = "-MathsQuestShapesQuestion"
+    /// Since the FB-G corrections, for every shape; it was "What is this shape called?".
+    static let shapesNameQuestion = "What is the special name for this shape?"
+    private static let shapesQuestionWords = [
+        "sides": "How many straight sides does this shape have?",
+        "corners": "How many corners does this shape have?",
+        "name": shapesNameQuestion,
+    ]
+    /// How many corners VoiceOver reads round each shape's edge.
+    private static let shapeCorners = ["circle": 0, "triangle": 3, "square": 4, "pentagon": 5, "hexagon": 6,
+                                       "octagon": 8]
+    /// How long after Enter a message asking again is checked for. A message on a timer shows for a second (the FB-G
+    /// messages showed for three, and the turned square's for one and a half), so one still there at six seconds is
+    /// one that stays.
+    static let longAfterATimer: TimeInterval = 6
+
+    /// Launches the app with the first Shapes question named, such as "name:square", opens Year 2 Shapes, and checks
+    /// that the question is that one, from what the screen shows: its words, and the number of corners VoiceOver reads
+    /// round the shape's edge.
+    func openShapes(on question: String, file: StaticString = #filePath, line: UInt = #line) {
+        let named = question.split(separator: ":").map(String.init)
+        guard named.count == 2, let words = Self.shapesQuestionWords[named[0]],
+              let count = Self.shapeCorners[named[1]] else {
+            return XCTFail("No Shapes question \"\(question)\".", file: file, line: line)
+        }
+        let usual = extraLaunchArguments
+        extraLaunchArguments = usual + [Self.shapesQuestionArgument, question]
+        defer { extraLaunchArguments = usual }
+        launchApp(file: file, line: line)
+        lastLaunch = Date()
+        openYear(2, file: file, line: line)
+        openActivity("Shapes", file: file, line: line)
+        XCTAssertTrue(text(words).waitForExistence(timeout: 5),
+                      "Shapes didn't open on \"\(question)\": the question isn't \"\(words)\".", file: file, line: line)
+        let corners = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Corner'"))
+        XCTAssertEqual(corners.count, count, "Shapes didn't open on \"\(question)\": VoiceOver reads a different "
+                       + "number of corners round the shape.", file: file, line: line)
+        print("FBG|opened|\(question)|\(words)|\(corners.count) corners")
+    }
+
+    /// What the message, and `detail` under it, overlap in one snapshot: the question's words, any picture (the shape,
+    /// and the hint card), the answer boxes, Enter and Skip. Frames are taken half a point in, so parts that only touch
+    /// don't count.
+    func whatTheMessageCovers(_ parts: QuestionParts, detail: QuestionPart?) -> [String] {
+        let feedback = [parts.message, detail].compactMap { $0 }
+        let feedbackKeys = Set(feedback.map(\.key))
+        var others: [(name: String, frame: CGRect)] = parts.questionWords.filter { !feedbackKeys.contains($0.key) }
+            .map { ($0.name, $0.frame) }
+        others += parts.pictures.map { ($0.name, $0.frame) }
+        others += parts.answerBoxes.enumerated().map { ("answer box \($0.offset + 1)", $0.element) }
+        if let enter = parts.enter {
+            others.append(("Enter", enter))
+        }
+        if let skip = parts.skip {
+            others.append(("Skip", skip))
+        }
+        var covered: [String] = []
+        for part in feedback {
+            let mine = part.frame.insetBy(dx: 0.5, dy: 0.5)
+            for other in others where mine.intersects(other.frame.insetBy(dx: 0.5, dy: 0.5)) {
+                covered.append("\(part.name) \(part.frame) overlaps \(other.name) \(other.frame)")
+            }
+        }
+        return covered
+    }
+
+    /// Waits until `seconds` after `since` (Enter), long after a message on a timer would have gone, and checks from
+    /// one snapshot that `message` still shows, with the line `detail` under it if given; that the keyboard is down
+    /// and both can be read in full; and that neither covers the question, the shape, the hint, the answer box, Enter
+    /// or Skip. A screenshot is attached, because a frame check can't see text cut short with "…".
+    @discardableResult
+    func checkMessageStays(_ message: String, detail: String? = nil, since: Date, until seconds: TimeInterval,
+                           _ when: String, file: StaticString = #filePath, line: UInt = #line) -> QuestionParts {
+        let wait = seconds - Date().timeIntervalSince(since)
+        if wait > 0 {
+            pause(wait)
+        }
+        var parts = questionParts()
+        if parts.area.isNull {
+            parts = questionParts() // The snapshot failed.
+        }
+        let elapsed = String(format: "%.1f s", Date().timeIntervalSince(since))
+        attachScreenshot("\(when): the message \(elapsed) after Enter")
+        let shownDetail = detail.flatMap { text in parts.words.first { $0.label == text } }
+        let area = visibleArea(of: parts, overhang: 0)
+        let covered = whatTheMessageCovers(parts, detail: shownDetail)
+        let hint = parts.pictures.first { $0.label.hasPrefix("Hint:") }
+        var log: [String] = []
+        log.append("message " + (parts.message.map { "\"\($0.label)\" \($0.frame)" } ?? "none"))
+        log.append("line under it " + (shownDetail.map { "\"\($0.label)\" \($0.frame)" } ?? "none"))
+        log.append("hint " + (hint.map { "\($0.frame)" } ?? "none"))
+        log.append(parts.keyboardUp ? "keyboard \(parts.keyboard)" : "keyboard down")
+        log.append("visible \(area)")
+        let questionWords: [String] = parts.questionWords.map { "\($0.name) \($0.frame)" }
+        log.append("question words " + questionWords.joined(separator: ", "))
+        let pictures: [String] = parts.pictures.map { "\($0.name) \($0.frame)" }
+        log.append("pictures " + pictures.joined(separator: ", "))
+        log.append("boxes \(parts.answerBoxes)")
+        log.append("Enter " + (parts.enter.map { "\($0)" } ?? "none"))
+        log.append("overlaps: " + (covered.isEmpty ? "none" : covered.joined(separator: "; ")))
+        attachText("\(when): \(elapsed) after Enter", log.joined(separator: "\n"))
+        print("FBG|stays|\(when)|\(elapsed)|\(parts.message?.label ?? "none")|\(shownDetail?.label ?? "none")|"
+              + "overlaps \(covered.count)")
+
+        XCTAssertEqual(parts.message?.label, message, "\(when): the message didn't stay; \(elapsed) after Enter it "
+                       + "had gone.", file: file, line: line)
+        if let detail {
+            XCTAssertNotNil(shownDetail, "\(when): the line under the message, \"\(detail)\", didn't stay.",
+                            file: file, line: line)
+        }
+        XCTAssertFalse(parts.keyboardUp, "\(when): the keyboard was up \(elapsed) after Enter.", file: file, line: line)
+        var problems: [String] = []
+        for part in [parts.message, shownDetail].compactMap({ $0 }) where !isInView(part.frame, area) {
+            problems.append("\(part.name) \(part.frame) is \(percentInView(part.frame, area))% in view")
+        }
+        XCTAssertTrue(problems.isEmpty, "\(when): can't be read in full in \(area) \(elapsed) after Enter: "
+                      + problems.joined(separator: "; "), file: file, line: line)
+        XCTAssertTrue(covered.isEmpty, "\(when): the message covers part of the screen: "
+                      + covered.joined(separator: "; "), file: file, line: line)
+        return parts
+    }
+
+    /// Taps the answer box, as a child does to change the answer, and checks that the message stays while the
+    /// keyboard comes up, with its first line above the keyboard's glass and nothing covered; then presses delete once,
+    /// the first change to the answer, and checks that the message goes, Enter is ready again, and the box shows the
+    /// answer one letter shorter, which it returns.
+    @discardableResult
+    func checkTheFirstKeyHidesTheMessage(_ message: String, _ when: String,
+                                         file: StaticString = #filePath, line: UInt = #line) -> String {
+        let before = typedText(in: answerField)
+        focus(answerField, file: file, line: line)
+        XCTAssertTrue(waitForFrameToSettle(of: keyboard), "\(when): the keyboard didn't settle.", file: file, line: line)
+        let overhang = keyboardIsOnScreen ? keyboard.frame.minY - keyboardGlassFrame.minY : 0
+        var parts = questionParts()
+        if parts.area.isNull {
+            parts = questionParts() // The snapshot failed.
+        }
+        attachScreenshot("\(when): the answer box tapped, before typing")
+        XCTAssertEqual(parts.message?.label, message, "\(when): the message went when the answer box was tapped, "
+                       + "before anything was typed.", file: file, line: line)
+        XCTAssertTrue(parts.keyboardUp, "\(when): the keyboard didn't come up.", file: file, line: line)
+        if let shown = parts.message {
+            var frame = shown.frame
+            frame.size.height = min(frame.height, firstLineHeight(in: parts))
+            let area = visibleArea(of: parts, overhang: overhang)
+            XCTAssertTrue(isInView(frame, area), "\(when): with the keyboard up, the message's first line \(frame) is "
+                          + "\(percentInView(frame, area))% in view of \(area).", file: file, line: line)
+        }
+        let covered = whatTheMessageCovers(parts, detail: nil)
+        XCTAssertTrue(covered.isEmpty, "\(when): with the keyboard up, the message covers part of the screen: "
+                      + covered.joined(separator: "; "), file: file, line: line)
+
+        answerField.typeText(XCUIKeyboardKey.delete.rawValue)
+        let typed = Date()
+        let went = waitQuickly(timeout: 3) { shownMessage() == nil }
+        let took = String(format: "%.2f s", Date().timeIntervalSince(typed))
+        XCTAssertTrue(went, "\(when): the message didn't go when the answer was changed.", file: file, line: line)
+        XCTAssertTrue(waitQuickly(timeout: 3) { enterButton.isEnabled },
+                      "\(when): Enter didn't become available once the answer was changed.", file: file, line: line)
+        let after = typedText(in: answerField)
+        XCTAssertEqual(after, String(before.dropLast()), "\(when): delete didn't take one letter off the answer.",
+                       file: file, line: line)
+        print("FBG|first key|\(when)|message gone in \(took)|box \"\(after)\"")
+        return after
     }
 
     // MARK: Checking a message can be read, as in FeedbackBatchFBAUITests

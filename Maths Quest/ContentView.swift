@@ -1801,11 +1801,31 @@ struct AnswerFeedbackText: View {
     var detail: SpokenText? = nil
     /// Read out after the message and the detail, but shown elsewhere, such as "Hint: …". Stage 9C.
     var alsoSaying: String? = nil
+    /// How the message's first line is coloured. Feedback batch FB-G corrections.
+    var tone: Tone = .marked
+    /// How many messages the screen has shown, if it counts them, so that a message shown again while it is still
+    /// showing, as when Return is pressed again on the same answer, is read out again. FB-G corrections.
+    var timesShown = 0
     @Environment(\.revealSubmitRow) private var revealSubmitRow
     @Environment(\.roomAboveKeyboard) private var roomAboveKeyboard
 
+    enum Tone: Equatable {
+        /// Green for "Correct!" and red for anything else, outlined in black, as always.
+        case marked
+        /// For a true answer asked for again, which isn't wrong: white, or black where the background is too light
+        /// for white, as the words on the screen are (`onBackground`), so it reads at 4.5:1 on every background and
+        /// in dark mode, and needs no outline.
+        case neutral
+    }
+
     private var isCorrect: Bool {
         message == "Correct!"
+    }
+
+    /// What VoiceOver reads, and how many times the message has been shown, so that either change reads it again.
+    private struct Reading: Equatable {
+        let announcement: String
+        let timesShown: Int
     }
 
     /// Everything VoiceOver reads out as the message appears, in one announcement.
@@ -1838,7 +1858,9 @@ struct AnswerFeedbackText: View {
             announce(announcement)
             revealSubmitRow()
         }
-        .onChange(of: announcement) { _, newAnnouncement in announce(newAnnouncement) }
+        .onChange(of: Reading(announcement: announcement, timesShown: timesShown)) { _, reading in
+            announce(reading.announcement)
+        }
         .onDisappear {
             if !isCorrect || roomAboveKeyboard > 0 {
                 revealSubmitRow()
@@ -1846,7 +1868,21 @@ struct AnswerFeedbackText: View {
         }
     }
 
+    @ViewBuilder
     private var headline: some View {
+        switch tone {
+        case .marked:
+            markedHeadline
+        case .neutral:
+            Text(message)
+                .foregroundStyle(.onBackground)
+                .font(.system(size: Metrics.contentWidth * 0.075))
+                .fontWeight(.bold)
+                .accessibilityLabel(spokenMessage ?? message)
+        }
+    }
+
+    private var markedHeadline: some View {
         ZStack {
             if outlined {
                 ForEach([-2, -1, 0, 1, 2], id: \.self) { xOffset in
@@ -4663,6 +4699,18 @@ struct Year2ShapeQuestion: Equatable {
         return random(using: &generator)
     }
 
+    /// The first question when Shapes opens: random, like every question after it. A Debug build launched for UI
+    /// testing can name it instead, with `UITestShapesQuestion`, so that a test of one shape needn't open Shapes until
+    /// it comes up. Release builds don't contain that.
+    static func first() -> Year2ShapeQuestion {
+        #if DEBUG
+        if let named = UITestShapesQuestion.question(forLaunchArguments: ProcessInfo.processInfo.arguments) {
+            return named
+        }
+        #endif
+        return random()
+    }
+
     static func random<G: RandomNumberGenerator>(using generator: inout G) -> Year2ShapeQuestion {
         let figureIndex = Int.random(in: 0..<figures.count, using: &generator)
         let type = Int.random(in: 1...3, using: &generator) // 1: Sides, 2: Corners, 3: Name
@@ -4681,12 +4729,16 @@ struct Year2ShapeQuestion: Equatable {
         case .corners:
             return "How many corners does this shape have?"
         case .name:
-            return "What is this shape called?"
+            // FB-G corrections: "special name" says that the most specific name is wanted, as every shape has
+            // more general names too, such as polygon.
+            return "What is the special name for this shape?"
         }
     }
 
     /// Numbers are read as numbers. Names ignore capitals and spaces, as before, and punctuation at either end,
-    /// so "Square." is right, and so is "a square" (batch FB-B).
+    /// so "Square." is right, and so is "a square" (batch FB-B). A name is right when it is true of the shape in the
+    /// picture and at least as special as the shape's own name, so "regular hexagon" and "equilateral triangle" are
+    /// right too (batch FB-G). See `ShapeNames`.
     func evaluate(_ text: String) -> Outcome {
         guard !TypedAnswer.isBlank(text) else { return .unanswered }
         switch kind {
@@ -4695,8 +4747,30 @@ struct Year2ShapeQuestion: Equatable {
         case .corners:
             return TypedAnswer.wholeNumber(text) == figure.corners ? .correct : .incorrect
         case .name:
-            return Self.typedName(text) == figure.name ? .correct : .incorrect
+            return nameVerdict(text) == .right ? .correct : .incorrect
         }
+    }
+
+    /// Feedback batch FB-G: what a typed name says about the shape in the picture.
+    func nameVerdict(_ text: String) -> ShapeNameVerdict {
+        guard let ownName = ShapePhrase.Base(rawValue: figure.name) else { return .wrong }
+        return ShapeNames.verdict(onTypedName: Self.typedName(text), of: drawnFacts, ownName: ownName)
+    }
+
+    /// Feedback batch FB-G: a name that is true but less special than the shape's own name ("rhombus" or "rectangle"
+    /// for the square, "polygon" for the hexagon), or that uses a word people define in different ways ("kite" for
+    /// the square), is asked for again: no score, no sound and no count towards Skip, as for a blank answer. Nil for
+    /// an answer that is marked right or wrong. `evaluate` calls these incorrect.
+    func askedAgain(_ text: String) -> AskedAgainMessage? {
+        guard kind == .name, !TypedAnswer.isBlank(text) else { return nil }
+        return ShapeNames.askedAgainMessage(for: nameVerdict(text))
+    }
+
+    /// The shape as it is drawn, measured from the corners where `ShapeMaker` puts them, or a circle.
+    var drawnFacts: ShapeFacts {
+        guard figure.straightSides > 0 else { return .circle }
+        return ShapeFacts(corners: ShapeMaker.corners(sides: figure.straightSides,
+                                                      in: CGRect(x: 0, y: 0, width: 100, height: 100)))
     }
 
     /// A typed name as it is compared: without punctuation at either end, a leading "a" or "an", capitals or spaces.
@@ -4705,11 +4779,12 @@ struct Year2ShapeQuestion: Equatable {
         return AnswerFormat.withoutArticle(name.split(separator: " ").map(String.init)).joined()
     }
 
-    /// "Diamond" or "rhombus" for the square, which is drawn standing on a corner. It is still a square, so this is
-    /// asked for again rather than marked (batch FB-B), with a hint saying what a square is (FB-D); `evaluate` still
-    /// calls it incorrect.
+    /// "Diamond" for the square, which is drawn standing on a corner. It is an everyday word, not a maths name, so
+    /// this is asked for again rather than marked (batch FB-B), with a hint saying what a square is (FB-D); `evaluate`
+    /// still calls it incorrect. "Rhombus" was answered this way too until batch FB-G, which says it is true but less
+    /// special: see `askedAgain(_:)`.
     func asksAgainAboutTheTurnedSquare(_ text: String) -> Bool {
-        kind == .name && figure.name == "square" && ["diamond", "rhombus"].contains(Self.typedName(text))
+        kind == .name && figure.name == "square" && Self.typedName(text) == "diamond"
     }
 
     // MARK: VoiceOver
@@ -4804,7 +4879,7 @@ struct Year2ShapePicture: View {
 }
 
 struct Year2ShapesView: View {
-    @State private var current = Year2ShapeQuestion.random()
+    @State private var current = Year2ShapeQuestion.first()
     @State private var isSidebarOpen : Bool = false
     @State private var answerString: String = ""
     @State private var responseMessage: String = ""
@@ -4820,6 +4895,9 @@ struct Year2ShapesView: View {
     /// Feedback batch FB-D: what a square is, after "diamond" for the square standing on its corner, until the
     /// question changes. See `AnswerFormat.turnedSquareExplanation`.
     @State private var hint: SpokenText?
+    /// Feedback batch FB-G: why a name that isn't marked is asked for again, shown as the message and a second line.
+    /// See `Year2ShapeQuestion.askedAgain(_:)`.
+    @State private var askedAgain: AskedAgainMessage?
 
     var body: some View {
         ZStack {
@@ -4851,7 +4929,10 @@ struct Year2ShapesView: View {
 
 
                 if showMessage {
-                    AnswerFeedbackText(message: responseMessage, alsoSaying: hintAnnouncement)
+                    AnswerFeedbackText(message: responseMessage, spokenMessage: askedAgain?.message.spoken,
+                                       detail: askedAgain?.detail, alsoSaying: hintAnnouncement,
+                                       tone: Self.tone(of: responseMessage, askingAgain: askedAgain != nil),
+                                       timesShown: messageClock.current)
                         .padding()
                         .transition(.answerFeedback)
                 }
@@ -4909,12 +4990,23 @@ struct Year2ShapesView: View {
         // Enter and Return are ignored once the question has been answered or skipped.
         guard !progress.isAdvancing else { return }
 
+        // FB-G: worked out first, so that no other message keeps an earlier answer's second line.
+        askedAgain = current.askedAgain(answerString)
+
         // Like a blank answer, "diamond" for the turned square is asked for again: no score, and no count towards
         // Skip. Batch FB-B.
-        // FB-D: it says that turning a shape doesn't change it, and what a square is, without naming it.
+        // FB-D: it says what a square is, without naming it. FB-G: the message says diamond isn't a maths name.
         guard !current.asksAgainAboutTheTurnedSquare(answerString) else {
             responseMessage = AnswerFormat.turnedSquare
             hint = AnswerFormat.turnedSquareExplanation
+            showFeedback()
+            return
+        }
+
+        // FB-G: a name that is true but less special than the shape's own name, or that uses a word people define in
+        // different ways, is asked for again in the same way, saying why. An earlier hint stays.
+        if let askedAgain {
+            responseMessage = askedAgain.message.text
             showFeedback()
             return
         }
@@ -4948,11 +5040,31 @@ struct Year2ShapesView: View {
         responseMessage == AnswerFormat.turnedSquare ? hint.map { "Hint: \($0.spoken)" } : nil
     }
 
+    /// Whether `message` asks again for an answer that isn't wrong: a true name that isn't special enough, a word
+    /// people use in different ways (FB-G), or "diamond" for the turned square (FB-B, FB-D).
+    static func asksAgain(_ message: String, askingAgain: Bool) -> Bool {
+        askingAgain || message == AnswerFormat.turnedSquare
+    }
+
+    /// How long `message` shows, or nil for a message that stays until the answer is changed or the question
+    /// changes. FB-G corrections: a message asking again has more to read than a child can be sure of reading in a
+    /// set time, so it has no timer; the others go after a second, as before.
+    static func secondsShown(_ message: String, askingAgain: Bool) -> TimeInterval? {
+        asksAgain(message, askingAgain: askingAgain) ? nil : 1
+    }
+
+    /// FB-G corrections: a message asking again isn't marking the answer wrong, so it isn't red.
+    static func tone(of message: String, askingAgain: Bool) -> AnswerFeedbackText.Tone {
+        asksAgain(message, askingAgain: askingAgain) ? .neutral : .marked
+    }
+
     private func showFeedback() {
         // Not animated, so that the question can scroll Enter back into view. See `QuestionLayout`.
         showMessage = true
         let shown = messageClock.show()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+        // A message asking again stays until `hidesAnswerMessage` or `resetQuestion` hides it.
+        guard let seconds = Self.secondsShown(responseMessage, askingAgain: askedAgain != nil) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
             // A newer message stays for its own full time.
             guard messageClock.isShowing(shown) else { return }
             withAnimation {
@@ -4962,10 +5074,16 @@ struct Year2ShapesView: View {
     }
 
     private func resetQuestion() {
+        // FB-G corrections: a message with no timer goes with its question. Any other has gone by now, and then
+        // this changes nothing.
+        withAnimation {
+            showMessage = false
+        }
         current = Year2ShapeQuestion.random()
         answerString = ""
         responseMessage = ""
         hint = nil
+        askedAgain = nil
         progress.reset()
     }
 }

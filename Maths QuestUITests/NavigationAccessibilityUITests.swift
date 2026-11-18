@@ -528,7 +528,7 @@ final class NavigationAccessibilityUITests: MathsQuestUITestCase {
             switch read.first(where: { $0.hasSuffix("?") }) {
             case "How many straight sides does this shape have?": answer = "\(sides)"
             case "How many corners does this shape have?": answer = "\(corners)"
-            case "What is this shape called?": answer = shapeWithCorners[corners]
+            case "What is the special name for this shape?": answer = shapeWithCorners[corners]
             default: answer = nil
             }
             guard let answer else {

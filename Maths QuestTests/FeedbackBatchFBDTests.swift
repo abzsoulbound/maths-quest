@@ -3,9 +3,10 @@
 //  Maths QuestTests
 //
 //  User feedback, batch FB-D: the owner's two decisions after batches FB-B and FB-C.
-//  - Shapes: "diamond" or "rhombus" for the square standing on its corner says that turning a shape doesn't change
-//    it, with a hint saying what a square is: 4 equal sides and 4 right angles. It is still asked for again without
-//    scoring, counting towards Skip or playing a sound, and it shows only there.
+//  - Shapes: "diamond" for the square standing on its corner is asked for again with a hint saying what a square is:
+//    4 equal sides and 4 right angles. It is still asked for again without scoring, counting towards Skip or playing
+//    a sound, and it shows only there. Batch FB-G changed the message to say that diamond is an everyday word, and
+//    gave "rhombus" its own message, since a square is a rhombus: see `FeedbackBatchFBGTests`.
 //  - Ratio: one of the two boxes left empty is asked for again with "Fill in both boxes.", as in Time, Fractions and
 //    Probability, instead of counting as a wrong answer with a hint. Right and wrong ratios are marked as before.
 //
@@ -53,17 +54,19 @@ struct FBDShapeTests {
         #expect(outline.filter { $0 == .corner }.count == 4 && outline.filter { $0 == .straightSide }.count == 4)
     }
 
-    /// The headline says turning doesn't change the shape; the hint gives a square's two properties. A rhombus has 4
-    /// equal sides too, so both are needed. Neither names a shape, so "diamond" doesn't give the answer away.
+    /// The headline says diamond is an everyday word (batch FB-G); the hint gives a square's two properties. A rhombus
+    /// has 4 equal sides too, so both are needed. Neither names the square or another shape, so "diamond" doesn't give
+    /// the answer away; the headline says back only the word typed.
     @Test func theWording() {
         let headline = AnswerFormat.turnedSquare
         let hint = AnswerFormat.turnedSquareExplanation
-        #expect(headline == "Turning it doesn't change what shape it is.")
+        #expect(headline == "Diamond is an everyday word for it. What is its maths name?")
         #expect(hint.text == "It still has 4 equal sides and 4 right angles, like the corners of a book. What is it called?")
         #expect(hint.spoken == hint.text)
 
-        // Short enough to read at a glance, like the other messages, and not "Correct!" or "Incorrect".
-        #expect(headline.hasSuffix(".") && headline.split(separator: " ").count <= 8)
+        // Short, asking again, and not "Correct!" or "Incorrect". Since the FB-G corrections it stays until the
+        // child changes the answer, rather than for 1.5 s (`FBGCorrectionsTests`).
+        #expect(headline.hasSuffix("?") && headline.split(separator: " ").count <= 12)
         #expect(!headline.contains("Correct") && !headline.contains("Incorrect"))
 
         // The properties it states are the square's.
@@ -72,8 +75,9 @@ struct FBDShapeTests {
         #expect(hint.text.contains("\(square.corners) right angles"))
         #expect(hint.text.hasSuffix("?"))
 
-        // It names no shape, not even the one typed.
-        let names = Year2ShapeQuestion.figures.map(\.name) + ["diamond", "rhombus", "rectangle", "kite"]
+        // It names no shape. The headline says back "diamond", the word typed; the hint doesn't.
+        let names = Year2ShapeQuestion.figures.map(\.name) + ["rhombus", "rectangle", "kite"]
+        #expect(!hint.text.lowercased().contains("diamond"))
         for text in [headline.lowercased(), hint.text.lowercased()] {
             for name in names {
                 #expect(!text.contains(name), "\(name) in \(text)")
@@ -81,7 +85,8 @@ struct FBDShapeTests {
         }
     }
 
-    /// The hint is for "diamond" or "rhombus" when the square is to be named, and for nothing else: not for the
+    /// The hint is for "diamond" when the square is to be named, and for nothing else ("rhombus" has its own message
+    /// since batch FB-G): not for the
     /// other shapes, not when counting sides or corners, not for any right answer, and never in the question, the
     /// picture's VoiceOver labels or another activity.
     @Test func theHintIsOnlyForTheTurnedSquare() {
@@ -90,7 +95,7 @@ struct FBDShapeTests {
         for question in Self.allQuestions {
             for answer in answers {
                 let isTurnedSquare = question.kind == .name && question.figureIndex == Self.squareIndex
-                    && ["diamond", "rhombus"].contains(Year2ShapeQuestion.typedName(answer))
+                    && Year2ShapeQuestion.typedName(answer) == "diamond"
                 #expect(question.asksAgainAboutTheTurnedSquare(answer) == isTurnedSquare, "\(question.text) \(answer)")
             }
             let rightAnswer = question.kind == .name ? question.figure.name
@@ -111,8 +116,8 @@ struct FBDShapeTests {
     @Test func voiceOverReadsTheMessageAndTheHintTogether() {
         let hint = AnswerFormat.turnedSquareExplanation
         let feedback = AnswerFeedbackText(message: AnswerFormat.turnedSquare, alsoSaying: "Hint: \(hint.spoken)")
-        #expect(feedback.announcement == "Turning it doesn't change what shape it is. Hint: It still has 4 equal sides and "
-                + "4 right angles, like the corners of a book. What is it called?")
+        #expect(feedback.announcement == "Diamond is an everyday word for it. What is its maths name? Hint: It still has "
+                + "4 equal sides and 4 right angles, like the corners of a book. What is it called?")
     }
 
     /// The screen sets the hint only in the turned-square guard, which still scores nothing; clears it on a right
@@ -122,7 +127,8 @@ struct FBDShapeTests {
         let check = try FBDSource.function("private func checkAnswer()", in: view)
 
         let asks = try FBDSource.position(of: "guard !current.asksAgainAboutTheTurnedSquare(answerString) else {", in: check)
-        let marked = try FBDSource.position(of: "switch current.evaluate(answerString)", in: check)
+        // Batch FB-G asks again about other names after this guard, without a hint. `FeedbackBatchFBGTests` checks it.
+        let marked = try FBDSource.position(of: "if let askedAgain {", in: check)
         let guardBody = FBDSource.slice(check, from: asks, to: marked)
         #expect(guardBody.contains("responseMessage = AnswerFormat.turnedSquare"))
         #expect(guardBody.contains("hint = AnswerFormat.turnedSquareExplanation"))
@@ -141,7 +147,7 @@ struct FBDShapeTests {
         let reset = try FBDSource.function("private func resetQuestion()", in: view)
         #expect(reset.contains("hint = nil"))
 
-        #expect(view.contains("AnswerFeedbackText(message: responseMessage, alsoSaying: hintAnnouncement)"))
+        #expect(view.contains("detail: askedAgain?.detail, alsoSaying: hintAnnouncement,"))
         #expect(view.contains("responseMessage == AnswerFormat.turnedSquare ? hint.map { \"Hint: \\($0.spoken)\" } : nil"))
         let row = try FBDSource.position(of: ".questionSubmitRow()", in: view)
         let cards = try FBDSource.position(of: "ExplanationCards(hint: hint, solution: nil, place: .belowSubmitRow)", in: view)

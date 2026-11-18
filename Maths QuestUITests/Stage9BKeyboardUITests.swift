@@ -107,7 +107,7 @@ class Stage9BKeyboardUITests: Stage9BKeyboardChecks {
 
     @MainActor
     func testNamingAShapeKeepsTheQuestionInView() throws {
-        try checkQuestionStaysInView(on: "Shapes", inYear: 2, startingWith: "What is this shape called?")
+        try checkQuestionStaysInView(on: "Shapes", inYear: 2, startingWith: "What is the special name for this shape?")
     }
 
     /// The mean and the mode, which have the working-out pad where the bar chart question has its chart.

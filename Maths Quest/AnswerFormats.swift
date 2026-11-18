@@ -15,8 +15,11 @@ enum AnswerFormat {
     static let numberThenUnit = "Type just the number, then pick the unit."
     /// Volume and Measurement's ruler, where the unit is already written next to the box: "125cm³".
     static let justTheNumber = "Type just the number."
-    /// Shapes: "diamond" or "rhombus" for the square, which is drawn standing on a corner.
-    static let turnedSquare = "Turning it doesn't change what shape it is."
+    /// Shapes: "diamond" for the square, which is drawn standing on a corner. "Diamond" isn't a maths name, so it is
+    /// asked for again. Feedback batch FB-G, owner-approved wording (feedback report v6); it was "Turning it doesn't
+    /// change what shape it is." from batch FB-B, when "rhombus" was answered the same way. "Rhombus" is now said to
+    /// be true but less special. See `ShapeNames`.
+    static let turnedSquare = "Diamond is an everyday word for it. What is its maths name?"
     /// Shapes: shown with `turnedSquare` as a hint card, and read out with it. It says what a square is without
     /// naming it, so that typing "diamond" doesn't give the answer away. A rhombus has 4 equal sides too, so the right
     /// angles are what make it a square; "like the corners of a book" says what a right angle is at Year 2. Feedback

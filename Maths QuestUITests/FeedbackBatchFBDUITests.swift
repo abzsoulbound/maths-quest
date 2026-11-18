@@ -7,10 +7,12 @@ import XCTest
 
 /// User feedback, batch FB-D, as a player sees it: the two changes the owner approved after batches FB-B and FB-C.
 ///
-/// - Shapes: "diamond" or "rhombus" for the square, which is drawn standing on a corner, is still asked for again
-///   rather than marked, now with "Turning it doesn't change what shape it is." and a hint card that says what a square
-///   is without naming it. The card stays while the player tries again and goes with the right answer. "diamond" for
-///   any other shape is wrong, with no card.
+/// - Shapes: "diamond" for the square, which is drawn standing on a corner, is still asked for again rather than
+///   marked, with a hint card that says what a square is without naming it. The message is "Diamond is an everyday
+///   word for it. What is its maths name?" since batch FB-G, which also made "rhombus" true but less special (see
+///   FeedbackBatchFBGUITests.swift); it was "Turning it doesn't change what shape it is.", for both. Since the FB-G
+///   corrections the message has no timer: it stays, with the card, until the answer is changed. The card stays while
+///   the player tries again and goes with the right answer. "diamond" for any other shape is wrong, with no card.
 /// - Ratio: one of the ratio's two boxes left empty is asked for again with "Fill in both boxes.", as Time, Fractions
 ///   and Probability are. It scores nothing, doesn't count towards Skip and brings no hint. A hint from an earlier wrong
 ///   answer stays as it was.
@@ -19,7 +21,9 @@ import XCTest
 /// card can be scrolled to, and VoiceOver reads it as "Hint: " and the hint; what VoiceOver reads out as the message
 /// appears is an announcement XCUITest can't hear, so `FBDShapeTests` checks it. The square is also answered with the
 /// keyboard's Return key, which the Shapes name box has; the Ratio boxes have a number pad, which has no Return key on
-/// an iPhone, so the iPad answers with Return there too. Every answer is worked out here from what the screen shows.
+/// an iPhone, so the iPad answers with Return there too. Every answer is worked out here from what the screen shows;
+/// Shapes opens on the shape wanted with the Debug-only setting `shapesQuestionArgument` (FB-G corrections), and the
+/// shape is checked by the number of corners VoiceOver reads round its edge.
 @MainActor
 final class FeedbackBatchFBDUITests: FeedbackBatchUITestCase {
 
@@ -33,46 +37,35 @@ final class FeedbackBatchFBDUITests: FeedbackBatchUITestCase {
         try checkTheTurnedSquare(largestText: true)
     }
 
-    /// Finds "What is this shape called?" for the square, which is drawn with 4 corners, standing on one. On the way, the
-    /// first other shape to name is called "diamond": wrong, with no hint. A square that comes up before that is passed
-    /// over, unanswered. Then, for the square: "diamond" with Return,
-    /// and "Rhombus" with Enter, are asked for again with the hint; "triangle" is wrong and leaves the hint as it was;
-    /// "a square" is right, scores once, and the hint goes.
+    /// Opens Shapes on "What is the special name for this shape?" for the hexagon, and calls it "diamond": wrong, with
+    /// no hint. Then opens it on the square, which is drawn with 4 corners, standing on one: "diamond" with Return, and
+    /// "Diamond." with Enter, are asked for again with the hint. The message stays, with the hint, long after a timer
+    /// would have taken it, and while the answer box is tapped; it goes with the first key, and the hint stays.
+    /// "triangle" is wrong and leaves the hint as it was; "a square" is right, scores once, and the hint goes.
     private func checkTheTurnedSquare(largestText: Bool) throws {
         if largestText {
             extraLaunchArguments = Self.largestText
         }
         let size = largestText ? ", largest text" : ""
-        var checkedAnotherShape = false
-        // One question in 18 names the square.
-        try findQuestion(in: "Shapes", inYear: 2, attempts: 150) { () -> Bool? in
-            guard text("What is this shape called?").waitForExistence(timeout: 2) else { return nil }
-            let corners = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Corner'"))
-            if corners.count == 4 {
-                // Another shape is checked first, so a square that comes up before one is passed over: the next
-                // attempt opens Shapes again on a new question.
-                return checkedAnotherShape ? true : nil
-            }
-            if !checkedAnotherShape {
-                checkedAnotherShape = true
-                checkDiamondForAnotherShape(corners: corners.count, size)
-            }
-            return nil
-        }
-        XCTAssertTrue(checkedAnotherShape, "No other shape to name came up before the square.")
+        openShapes(on: "name:hexagon")
+        checkDiamondForAnotherShape(corners: 6, size)
+        openShapes(on: "name:square")
         let start = currentPoints()
         XCTAssertFalse(hintCard.exists, "Shapes\(size): a hint showed before any answer.")
 
-        // "diamond", with the keyboard's Return key.
+        // "diamond", with the keyboard's Return key. Typing waits for the app to settle, so the message has had a
+        // moment by the time it is read; since the FB-G corrections it stays, so it is still there.
         replaceText(in: answerField, with: "diamond")
         XCTAssertTrue(answerField.hasKeyboardFocus, "Shapes\(size): the answer box lost its focus after typing.")
         answerField.typeText("\n")
-        // The message shows for a second; typing waits for the app to settle, so it may have gone by now. The hint
-        // stays, which shows that Return checked the answer.
-        let afterReturn = shownMessage()
-        attachText("Shapes\(size): message once Return had been typed", afterReturn ?? "already gone")
-        XCTAssertTrue(afterReturn == nil || afterReturn == Self.turnedSquare,
-                      "Shapes\(size): \"\(afterReturn ?? "")\" after \"diamond\" and Return.")
+        let returned = Date()
+        var afterReturn: String?
+        _ = waitQuickly(timeout: 3) {
+            afterReturn = shownMessage()
+            return afterReturn != nil
+        }
+        attachText("Shapes\(size): message once Return had been typed", afterReturn ?? "none")
+        XCTAssertEqual(afterReturn, Self.turnedSquare, "Shapes\(size): the message after \"diamond\" and Return.")
         XCTAssertTrue(hintCard.waitForExistence(timeout: 3), "Shapes\(size): no hint after \"diamond\" and Return.")
         XCTAssertEqual(hintCard.label, "Hint: \(Self.turnedSquareHint)", "Shapes\(size): VoiceOver reads the hint card differently.")
         XCTAssertTrue(waitQuickly(timeout: 3) { !answerField.hasKeyboardFocus }, "Shapes\(size): Return didn't put the keyboard away.")
@@ -81,16 +74,23 @@ final class FeedbackBatchFBDUITests: FeedbackBatchUITestCase {
         XCTAssertEqual(typedText(in: answerField), "diamond", "Shapes\(size): \"diamond\" went from the box.")
         attachScreenshot("Shapes\(size): the hint after \"diamond\"")
 
-        // The hint stays once the message has gone, and while the player types.
-        XCTAssertTrue(waitQuickly(timeout: 5) { shownMessage() == nil }, "Shapes\(size): the message didn't go.")
+        // The message stays, with the hint, readable and covering nothing; it stays as the box is tapped and goes with
+        // the first key. The hint stays once the message has gone, and while the player types.
+        let when = "Shapes\(size), \"diamond\" with Return"
+        checkMessageStays(Self.turnedSquare, since: returned, until: Self.longAfterATimer, when)
+        XCTAssertTrue(hintCard.exists, "\(when): the hint went while the message stayed.")
+        assertPoints(start)
+        XCTAssertEqual(typedText(in: answerField), "diamond", "\(when): \"diamond\" went from the box.")
+        checkTheFirstKeyHidesTheMessage(Self.turnedSquare, when)
         pause(1)
         XCTAssertTrue(hintCard.exists, "Shapes\(size): the hint went with the message.")
-        replaceText(in: answerField, with: "Rhombus")
+        replaceText(in: answerField, with: "Diamond.")
         XCTAssertTrue(hintCard.exists, "Shapes\(size): the hint went while the player typed.")
 
-        // "Rhombus", with Enter: the message can be read, with the hint showing. Two in a row with no Skip: neither counted.
-        checkAskedAgain(Self.turnedSquare, "Shapes\(size), \"Rhombus\"", points: start,
-                        boxes: [(answerField, "Rhombus")], checkReadable: true, hint: Self.turnedSquareHint)
+        // "Diamond.", with Enter: the message can be read, with the hint showing. Two in a row with no Skip: neither
+        // counted.
+        checkAskedAgain(Self.turnedSquare, "Shapes\(size), \"Diamond.\"", points: start,
+                        boxes: [(answerField, "Diamond.")], checkReadable: true, hint: Self.turnedSquareHint)
         checkHintCanBeScrolledTo("Shapes\(size)")
 
         // "triangle": wrong, and the hint stays as it was.
@@ -123,10 +123,12 @@ final class FeedbackBatchFBDUITests: FeedbackBatchUITestCase {
     }
 
     /// With the keyboard put away, scrolls up as a player would until the hint card is entirely in view, then checks
-    /// what VoiceOver reads for it. It sits under Enter, where at the largest text size it can be below the bottom edge.
+    /// what VoiceOver reads for it. It sits under Enter, where at the largest text size it can be below the bottom edge,
+    /// and the message above Enter, which stays until the answer is changed, pushes it further down.
     private func checkHintCanBeScrolledTo(_ when: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(waitQuickly(timeout: 5) { shownMessage() == nil }, "\(when): the message didn't go.",
-                      file: file, line: line)
+        // Since the FB-G corrections the message stays until the answer is changed, so it is there with the hint.
+        XCTAssertEqual(shownMessage(), Self.turnedSquare, "\(when): the message went before the answer was changed.",
+                       file: file, line: line)
         hideKeyboardByTappingBackground(file: file, line: line)
         var drags = 0
         for _ in 1...6 {

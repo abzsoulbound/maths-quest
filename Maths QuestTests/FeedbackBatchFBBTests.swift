@@ -85,10 +85,11 @@ struct FBBAnswerFormatTests {
         #expect(AnswerFormat.letter(in: "the glass B", after: "glass") == "THE GLASS B")
     }
 
-    /// The new messages are short and can be read aloud as they are.
+    /// The new messages are short and can be read aloud as they are. The turned square's message became a question
+    /// in batch FB-G; `FBDShapeTests.theWording` checks it.
     @Test func theMessages() {
         let messages = [AnswerFormat.fillInBothBoxes, AnswerFormat.oneNumberPerBox, AnswerFormat.numberThenUnit,
-                        AnswerFormat.justTheNumber, AnswerFormat.turnedSquare]
+                        AnswerFormat.justTheNumber]
         #expect(Set(messages).count == messages.count)
         for message in messages {
             #expect(message.hasSuffix("."))
@@ -536,11 +537,12 @@ struct FBBShapeTests {
 
     @Test func diamondForTheSquareIsAskedForAgain() throws {
         let square = try #require(Self.nameQuestions.first { $0.figure.name == "square" })
-        for answer in ["diamond", "Diamond", "a diamond", "Rhombus.", "a rhombus", " DIAMOND "] {
+        for answer in ["diamond", "Diamond", "a diamond", " DIAMOND "] {
             #expect(square.asksAgainAboutTheTurnedSquare(answer), "\(answer)")
             #expect(square.evaluate(answer) == .incorrect)
         }
-        for answer in ["square", "a square", "", "diamonds", "kite", "rectangle"] {
+        // Batch FB-G: a square is a rhombus, so "rhombus" has its own message. See `FeedbackBatchFBGTests`.
+        for answer in ["square", "a square", "", "diamonds", "kite", "rectangle", "Rhombus.", "a rhombus"] {
             #expect(!square.asksAgainAboutTheTurnedSquare(answer), "\(answer)")
         }
         // Only the square, and only when it is to be named.

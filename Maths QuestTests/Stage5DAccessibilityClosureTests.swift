@@ -125,7 +125,7 @@ struct Stage5DShapeOutlineTests {
         #expect(Year2ShapeQuestion.figures.map(\.corners) == [0, 3, 4, 5, 6, 8])
         #expect(Year2ShapeQuestion(kind: .sides, figureIndex: 1).text == "How many straight sides does this shape have?")
         #expect(Year2ShapeQuestion(kind: .corners, figureIndex: 1).text == "How many corners does this shape have?")
-        #expect(Year2ShapeQuestion(kind: .name, figureIndex: 1).text == "What is this shape called?")
+        #expect(Year2ShapeQuestion(kind: .name, figureIndex: 1).text == "What is the special name for this shape?")
         #expect(Year2ShapeQuestion(kind: .name, figureIndex: 3).evaluate("Pen ta gon") == .correct)
         #expect(Year2ShapeQuestion(kind: .corners, figureIndex: 3).evaluate("4") == .incorrect)
         #expect(Year2ShapeQuestion(kind: .sides, figureIndex: 0).evaluate(" ") == .unanswered)
@@ -248,7 +248,7 @@ struct Stage5DShapeVoiceOverTests {
     @Test func theScreenReadsThePictureBeforeTheQuestion() {
         let labels = spokenElements(of: NavigationStack { Year2ShapesView() }).map(\.label)
         let picture = labels.firstIndex { $0.hasPrefix("Shape picture") }
-        let question = labels.firstIndex { $0.hasSuffix("does this shape have?") || $0 == "What is this shape called?" }
+        let question = labels.firstIndex { $0.hasSuffix("does this shape have?") || $0 == "What is the special name for this shape?" }
         #expect(picture != nil && question != nil, "\(labels)")
         if let picture, let question {
             #expect(picture < question)
