@@ -1364,6 +1364,7 @@ enum Screen: Hashable {
     case shop, feedback, information, removeAds, settings
     case year(Int)
     case activity(Activity)
+    case mixed(year: Int)
 }
 
 /// Moves between screens. The main menu is always at the bottom of the stack and `path` is the screens on top of it,
@@ -1683,6 +1684,7 @@ struct QuestionLayout<Content: View>: View {
     @State private var questionTopY: CGFloat = 0
     @State private var isKeyboardUp = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.mixedQuestion) private var mixedQuestion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1690,6 +1692,10 @@ struct QuestionLayout<Content: View>: View {
                 .frame(maxWidth: .infinity)
                 .edgesIgnoringSafeArea(.top)
                 .padding(.top, UIScreen.main.bounds.height * 0.002)
+
+            if let mixedQuestion {
+                MixedQuestionHeading(question: mixedQuestion)
+            }
 
             GeometryReader { space in
                 let roomAboveKeyboard = space.size.height < roomWithoutKeyboard - 100 ? space.size.height : 0
@@ -3578,6 +3584,12 @@ struct YearMenu: View {
                                                icon: activity.icon,
                                                titleSize: Metrics.contentWidth * 0.07, minHeight: 88)
                             }
+                            if MixedRound.years.contains(year) {
+                                MenuCardButton(screen: .mixed(year: year), title: "Mixed 10",
+                                               subtitle: MixedRound.summary(startingOut: year == 1 && startingOut.isOn),
+                                               icon: .symbol("shuffle"),
+                                               titleSize: Metrics.contentWidth * 0.07, minHeight: 88)
+                            }
                         }
                     }
                     .padding()
@@ -3784,6 +3796,7 @@ struct Year1CountingView: View {
     @State private var messageClock = AnswerMessageClock()
     @State private var sfxPlayer = SFXPlayer()
     @State private var progress = QuestionProgress()
+    @Environment(\.mixedQuestion) private var mixedQuestion
     /// Whether the rows of numbers and the words are closer together while the player types, because the question
     /// doesn't fit above the keyboard as usually spaced, as on an iPhone SE. See `compactWhileTyping(_:allowed:)`.
     @State private var isCompact = false
@@ -3926,6 +3939,12 @@ struct Year1CountingView: View {
     }
 
     private func resetQuestion() {
+        // FB-I: in Mixed 10 the round asks the next question, which may be another activity's. See `MixedRound`.
+        if let mixedQuestion {
+            mixedQuestion.finish(progress.answeredCorrectly)
+            return
+        }
+
         current = Year1CountingQuestion.random(startingOut: StartingOut.shared.isOn)
         answerString = ""
         responseMessage = ""
@@ -3982,6 +4001,7 @@ struct Year1AdditionView: View {
     @State private var messageClock = AnswerMessageClock()
     @State private var sfxPlayer = SFXPlayer()
     @State private var progress = QuestionProgress()
+    @Environment(\.mixedQuestion) private var mixedQuestion
     /// Whether the gaps are smaller while the player types, because the question doesn't fit above the keyboard with
     /// the usual ones, as with the largest text on an iPhone SE. See `compactWhileTyping(_:allowed:)`.
     @State private var isCompact = false
@@ -4075,6 +4095,12 @@ struct Year1AdditionView: View {
     }
 
     private func resetQuestion() {
+        // FB-I: in Mixed 10 the round asks the next question, which may be another activity's. See `MixedRound`.
+        if let mixedQuestion {
+            mixedQuestion.finish(progress.answeredCorrectly)
+            return
+        }
+
         question = Year1AdditionQuestion.random(startingOut: StartingOut.shared.isOn)
         answerString = ""
         progress.reset()
@@ -4177,6 +4203,7 @@ struct Year1SubtractionView: View {
     @State private var messageClock = AnswerMessageClock()
     @State private var sfxPlayer = SFXPlayer()
     @State private var progress = QuestionProgress()
+    @Environment(\.mixedQuestion) private var mixedQuestion
     /// Whether the gaps are smaller while the player types, because the question doesn't fit above the keyboard with
     /// the usual ones, as with the largest text on an iPhone SE. See `compactWhileTyping(_:allowed:)`.
     @State private var isCompact = false
@@ -4316,6 +4343,12 @@ struct Year1SubtractionView: View {
     }
 
     private func resetQuestion() {
+        // FB-I: in Mixed 10 the round asks the next question, which may be another activity's. See `MixedRound`.
+        if let mixedQuestion {
+            mixedQuestion.finish(progress.answeredCorrectly)
+            return
+        }
+
         question = Year1SubtractionQuestion.random(startingOut: StartingOut.shared.isOn)
         answerString = ""
         responseMessage = ""
@@ -4387,6 +4420,7 @@ struct Year2MultiplicationView: View {
     @State private var messageClock = AnswerMessageClock()
     @State private var sfxPlayer = SFXPlayer()
     @State private var progress = QuestionProgress()
+    @Environment(\.mixedQuestion) private var mixedQuestion
     /// Whether the gaps are smaller while the player types, because the question doesn't fit above the keyboard with
     /// the usual ones, as with the largest text on an iPhone SE. See `compactWhileTyping(_:allowed:)`.
     @State private var isCompact = false
@@ -4526,6 +4560,12 @@ struct Year2MultiplicationView: View {
     }
 
     private func resetQuestion() {
+        // FB-I: in Mixed 10 the round asks the next question, which may be another activity's. See `MixedRound`.
+        if let mixedQuestion {
+            mixedQuestion.finish(progress.answeredCorrectly)
+            return
+        }
+
         current = Year2MultiplicationQuestion.random()
         answerString = ""
         responseMessage = ""
@@ -4620,6 +4660,7 @@ struct Year2DivisionView: View {
     @State private var sfxPlayer = SFXPlayer()
     @State private var isSidebarOpen : Bool = false
     @State private var progress = QuestionProgress()
+    @Environment(\.mixedQuestion) private var mixedQuestion
     /// Whether the gaps are smaller while the player types, because the question doesn't fit above the keyboard with
     /// the usual ones, as with the largest text on an iPhone SE. See `compactWhileTyping(_:allowed:)`.
     @State private var isCompact = false
@@ -4758,6 +4799,12 @@ struct Year2DivisionView: View {
         }
     }
     private func resetQuestion() {
+        // FB-I: in Mixed 10 the round asks the next question, which may be another activity's. See `MixedRound`.
+        if let mixedQuestion {
+            mixedQuestion.finish(progress.answeredCorrectly)
+            return
+        }
+
         current = Year2DivisionQuestion.random()
         answerString = ""
         responseMessage = ""
@@ -4840,7 +4887,8 @@ struct Year2ShapeQuestion: Equatable {
 
     /// The first question when Shapes opens: random, like every question after it. A Debug build launched for UI
     /// testing can name it instead, with `UITestShapesQuestion`, so that a test of one shape needn't open Shapes until
-    /// it comes up. Release builds don't contain that.
+    /// it comes up. In Mixed 10 (FB-I) each Shapes question is a new screen's first, so comes from here too. Release
+    /// builds don't contain that.
     static func first() -> Year2ShapeQuestion {
         #if DEBUG
         if let named = UITestShapesQuestion.question(forLaunchArguments: ProcessInfo.processInfo.arguments) {
@@ -5028,6 +5076,7 @@ struct Year2ShapesView: View {
     @State private var messageClock = AnswerMessageClock()
     @State private var sfxPlayer = SFXPlayer()
     @State private var progress = QuestionProgress()
+    @Environment(\.mixedQuestion) private var mixedQuestion
     /// Whether the gaps are smaller while the player types, because the question doesn't fit above the keyboard with
     /// the usual ones, as with a circle and the largest text on an iPhone SE. See `compactWhileTyping(_:allowed:)`.
     @State private var isCompact = false
@@ -5213,6 +5262,12 @@ struct Year2ShapesView: View {
     }
 
     private func resetQuestion() {
+        // FB-I: in Mixed 10 the round asks the next question, which may be another activity's. See `MixedRound`.
+        if let mixedQuestion {
+            mixedQuestion.finish(progress.answeredCorrectly)
+            return
+        }
+
         // FB-G corrections: a message with no timer goes with its question. Any other has gone by now, and then
         // this changes nothing.
         withAnimation {
@@ -9669,6 +9724,9 @@ struct QuestionProgress: Equatable {
     private(set) var wrongAttempts = 0
     /// True from a correct answer or a rewarded Skip until the next question appears.
     private(set) var isAdvancing = false
+    /// True from a correct answer until the next question appears, but not after a Skip, so that Mixed 10 (FB-I)
+    /// can count the question in its score.
+    private(set) var answeredCorrectly = false
 
     var showSkipButton: Bool {
         !isAdvancing && wrongAttempts >= Self.wrongAttemptsBeforeSkip
@@ -9683,6 +9741,7 @@ struct QuestionProgress: Equatable {
     mutating func recordCorrectAnswer() -> Bool {
         guard !isAdvancing else { return false }
         isAdvancing = true
+        answeredCorrectly = true
         return true
     }
 
@@ -10477,12 +10536,36 @@ struct ContentView: View {
         case .year(4): Year4View()
         case .year(5): Year5View()
         case .year(_): Year6View()
-        case .activity(let activity): activityView(activity)
+        case .activity(let activity): ActivityScreen(activity: activity)
+        case .mixed(let year):
+            MixedTenView(year: year)
         }
     }
 
-    @ViewBuilder
-    private func activityView(_ activity: Activity) -> some View {
+    private func showAlert() {
+        let alert = UIAlertController(
+            title: "No Internet",
+            message: "An internet connection is required to use this app.",
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "Retry", style: .default, handler: { _ in
+            if !NetworkMonitor.shared.isConnected && !PurchaseManager.shared.adsRemoved {
+                showAlert()
+            }
+        }))
+        
+        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let rootVC = windowScene.windows.first?.rootViewController {
+            rootVC.present(alert, animated: true)
+        }
+    }
+}
+
+/// The screen an activity's card opens. Mixed 10 (FB-I) opens the same screens, one for each question.
+struct ActivityScreen: View {
+    let activity: Activity
+
+    var body: some View {
         switch activity {
         case .counting: Year1CountingView()
         case .addition: Year1AdditionView()
@@ -10502,24 +10585,6 @@ struct ContentView: View {
         case .algebra: Year6AlgebraView()
         case .probability: Year6ProbabilityView()
         case .ratios: Year6RatiosView()
-        }
-    }
-
-    private func showAlert() {
-        let alert = UIAlertController(
-            title: "No Internet",
-            message: "An internet connection is required to use this app.",
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: "Retry", style: .default, handler: { _ in
-            if !NetworkMonitor.shared.isConnected && !PurchaseManager.shared.adsRemoved {
-                showAlert()
-            }
-        }))
-        
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-           let rootVC = windowScene.windows.first?.rootViewController {
-            rootVC.present(alert, animated: true)
         }
     }
 }

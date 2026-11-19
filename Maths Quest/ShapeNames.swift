@@ -433,7 +433,8 @@ enum ShapeNames {
 /// Names the first Shapes question for a UI test (FB-G corrections), so that a test of one shape needn't open Shapes
 /// again and again until that shape comes up. It works only in a launch for UI testing, with
 /// `UITestFirestore.launchArgument`, and only for the first question: every question after it is random, as is the
-/// first in every other launch. Release builds don't contain this.
+/// first in every other launch. In Mixed 10 (FB-I) each Shapes question is a new screen's first, so each is named.
+/// Release builds don't contain this.
 enum UITestShapesQuestion {
     /// Followed by the question, such as "name:square", "sides:hexagon" or "corners:circle".
     static let argument = "-MathsQuestShapesQuestion"

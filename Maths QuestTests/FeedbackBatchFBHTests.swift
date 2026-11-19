@@ -465,7 +465,8 @@ struct FBHWiringTests {
         #expect(menu.contains("@ObservedObject private var startingOut = StartingOut.shared"))
         #expect(menu.contains("subtitle: activity.summary(startingOut: year == 1 && startingOut.isOn),"))
         #expect(!menu.contains("subtitle: activity.summary,"))
-        #expect(FBHSource.count("MenuCardButton(", in: menu) == 1)
+        // FB-I added the Mixed 10 card, which follows the switch in the same way.
+        #expect(FBHSource.count("MenuCardButton(", in: menu) == 2)
     }
 
     /// A save is the same keys as before: Starting Out adds nothing to it.
