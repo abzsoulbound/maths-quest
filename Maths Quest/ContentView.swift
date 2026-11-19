@@ -3540,6 +3540,8 @@ struct YearMenu: View {
     let year: Int
     @State private var isSidebarOpen = false
     @EnvironmentObject var gameData: GameData
+    /// So that Year 1's cards change their words as soon as Starting Out is turned on or off.
+    @ObservedObject private var startingOut = StartingOut.shared
 
     /// Written out because the private sidebar state would make Swift's own initialiser private, and the tests
     /// build a year menu.
@@ -3566,10 +3568,14 @@ struct YearMenu: View {
                         ScreenTitle(title: "Year \(year)",
                                     subtitle: "\(SchoolYear.ages(year)) · choose an activity",
                                     spokenSubtitle: "\(SchoolYear.spokenAges(year)). Choose an activity.")
+                        if year == 1 {
+                            StartingOutSwitch()
+                        }
                         EqualCardGrid(columns: 1) {
                             ForEach(Activity.activities(inYear: year), id: \.self) { activity in
                                 MenuCardButton(screen: .activity(activity), title: activity.title,
-                                               subtitle: activity.summary, icon: activity.icon,
+                                               subtitle: activity.summary(startingOut: year == 1 && startingOut.isOn),
+                                               icon: activity.icon,
                                                titleSize: Metrics.contentWidth * 0.07, minHeight: 88)
                             }
                         }
@@ -3590,12 +3596,82 @@ struct Year1View: View {
     }
 }
 
+/// FB-H, Starting Out: easier Year 1 questions for children who are just starting, turned on with a switch at the top
+/// of the Year 1 menu. While it's on, Counting stays within 20, Addition adds up to 10 or less, and Subtraction takes
+/// away from 5 or less, and the words under those activities on the menu say so. Every one of these questions is one
+/// the usual questions could also ask, and nothing else about the questions changes: the marking, points, sounds and
+/// Skip are the same.
+///
+/// It's off whenever the app opens. It's never saved: it lasts until the app closes, and the saved game is the same
+/// with it on or off. Years 2 to 6 don't use it.
+final class StartingOut: ObservableObject {
+    static let shared = StartingOut()
+
+    @Published var isOn = false
+
+    /// What the switch does, written under it and read by VoiceOver as its hint.
+    static let summary = "Smaller numbers: counting to 20, adding up to 10, taking away from 5 or less."
+}
+
+extension Activity {
+    /// The line under the activity's name on the Year 1 menu: with Starting Out on, the smaller numbers its questions
+    /// use, and with it off, `summary`, as before. Like `summary`, each is one line on the smallest iPhone at the usual
+    /// text size, and VoiceOver reads it after the activity's name. Activities in Years 2 to 6 always have `summary`.
+    func summary(startingOut: Bool) -> String {
+        guard startingOut else { return summary }
+        switch self {
+        case .counting: return "Find the missing number up to 20"
+        case .addition: return "Add two numbers, up to 10 in all"
+        case .subtraction: return "Take away numbers up to 5"
+        default: return summary
+        }
+    }
+}
+
+/// The Starting Out switch at the top of the Year 1 menu, on a card like the activities below it. VoiceOver reads it
+/// as "Starting out, switch button, off", then what it does. See `StartingOut`.
+struct StartingOutSwitch: View {
+    @ObservedObject private var startingOut = StartingOut.shared
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Toggle(isOn: $startingOut.isOn) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Starting out")
+                    .scaledFont(size: Metrics.contentWidth * 0.055)
+                    .fontWeight(.bold)
+                    .foregroundStyle(.cardWords)
+                Text(StartingOut.summary)
+                    .scaledFont(size: 17, maximum: 24)
+                    .fontWeight(.medium)
+                    .foregroundStyle(.cardQuietWords)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // The card's blue, which reads at 4.5:1 on the card, rather than the switch's usual green.
+        .tint(Color(CardColour.rgb(.accent, in: colorScheme)))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .card()
+        .accessibilityLabel("Starting out")
+        .accessibilityHint(StartingOut.summary)
+        .accessibilityIdentifier("StartingOutSwitch")
+    }
+}
+
 /// One Year 1 Counting question: ten numbers in order with one missing. Year 1 counts to and across
 /// 100 from 0, 1 or any given number, so a sequence can start anywhere from 0 to 91.
+///
+/// With Starting Out on, the numbers go no higher than 20, so a sequence starts anywhere from 0 to 11.
 struct Year1CountingQuestion: Equatable {
     static let length = 10
     static let largestNumber = 100
     static let starts = 0...(largestNumber - length + 1)
+    static let startingOutLargestNumber = 20
+    static let startingOutStarts = 0...(startingOutLargestNumber - length + 1)
 
     enum Outcome: Equatable {
         case correct, incorrect, unanswered
@@ -3605,13 +3681,15 @@ struct Year1CountingQuestion: Equatable {
     /// The position of the missing number, from 0 to 9.
     var missingIndex: Int
 
-    static func random() -> Year1CountingQuestion {
+    static func random(startingOut: Bool = false) -> Year1CountingQuestion {
         var generator = SystemRandomNumberGenerator()
-        return random(using: &generator)
+        return random(startingOut: startingOut, using: &generator)
     }
 
-    static func random<G: RandomNumberGenerator>(using generator: inout G) -> Year1CountingQuestion {
-        Year1CountingQuestion(start: Int.random(in: starts, using: &generator),
+    /// With Starting Out off, the same two draws as always, so the usual questions are unchanged.
+    static func random<G: RandomNumberGenerator>(startingOut: Bool = false,
+                                                 using generator: inout G) -> Year1CountingQuestion {
+        Year1CountingQuestion(start: Int.random(in: startingOut ? startingOutStarts : starts, using: &generator),
                               missingIndex: Int.random(in: 0..<length, using: &generator))
     }
 
@@ -3696,7 +3774,7 @@ struct CountingTile: View {
 }
 
 struct Year1CountingView: View {
-    @State private var current = Year1CountingQuestion.random()
+    @State private var current = Year1CountingQuestion.random(startingOut: StartingOut.shared.isOn)
     @State private var isSidebarOpen : Bool = false
     @State private var answerString: String = ""
     @EnvironmentObject var gameData: GameData
@@ -3848,17 +3926,54 @@ struct Year1CountingView: View {
     }
 
     private func resetQuestion() {
-        current = Year1CountingQuestion.random()
+        current = Year1CountingQuestion.random(startingOut: StartingOut.shared.isOn)
         answerString = ""
         responseMessage = ""
         progress.reset()
     }
 }
 
+/// One Year 1 Addition question: two numbers to add, each from 0 to 9.
+///
+/// With Starting Out on, the two add up to 10 or less (the number bonds to 10), and each of those 64 questions is
+/// equally likely.
+struct Year1AdditionQuestion: Equatable {
+    static let numbers = 0..<10
+    static let startingOutLargestTotal = 10
+
+    var first: Int
+    var second: Int
+
+    var answer: Int {
+        first + second
+    }
+
+    /// Every Starting Out question: each pair of the usual numbers that adds up to 10 or less.
+    static let startingOutQuestions: [Year1AdditionQuestion] = numbers.flatMap { first in
+        numbers.filter { first + $0 <= startingOutLargestTotal }.map { Year1AdditionQuestion(first: first, second: $0) }
+    }
+
+    static func random(startingOut: Bool = false) -> Year1AdditionQuestion {
+        var generator = SystemRandomNumberGenerator()
+        return random(startingOut: startingOut, using: &generator)
+    }
+
+    /// With Starting Out off, the same two draws as always, first number then second, so the usual questions are
+    /// unchanged.
+    static func random<G: RandomNumberGenerator>(startingOut: Bool = false,
+                                                 using generator: inout G) -> Year1AdditionQuestion {
+        if startingOut {
+            return startingOutQuestions[Int.random(in: startingOutQuestions.indices, using: &generator)]
+        }
+        let first = Int.random(in: numbers, using: &generator)
+        let second = Int.random(in: numbers, using: &generator)
+        return Year1AdditionQuestion(first: first, second: second)
+    }
+}
+
 struct Year1AdditionView: View {
-    @State private var randomnumber1 = Int.random(in: 0..<10)
+    @State private var question = Year1AdditionQuestion.random(startingOut: StartingOut.shared.isOn)
     @State private var isSidebarOpen : Bool = false
-    @State private var randomnumber2 = Int.random(in: 0..<10)
     @State private var answerString: String = ""
     @EnvironmentObject var gameData: GameData
     @State private var responseMessage: String = ""
@@ -3880,7 +3995,7 @@ struct Year1AdditionView: View {
                 }
 
             VStack(spacing: isCompact ? 8 : 20) {
-                Text("\(randomnumber1) + \(randomnumber2)")
+                Text("\(question.first) + \(question.second)")
                     .scaledFont(size: Metrics.contentWidth * 0.05)
                     .foregroundStyle(.onBackground)
                     .questionTop()
@@ -3960,8 +4075,7 @@ struct Year1AdditionView: View {
     }
 
     private func resetQuestion() {
-        randomnumber1 = Int.random(in: 0..<10)
-        randomnumber2 = Int.random(in: 0..<10)
+        question = Year1AdditionQuestion.random(startingOut: StartingOut.shared.isOn)
         answerString = ""
         progress.reset()
     }
@@ -3977,7 +4091,7 @@ struct Year1AdditionView: View {
             return
         }
 
-        if let answerInt = TypedAnswer.wholeNumber(answerString), answerInt == randomnumber1 + randomnumber2 {
+        if let answerInt = TypedAnswer.wholeNumber(answerString), answerInt == question.answer {
             guard progress.recordCorrectAnswer() else { return }
             responseMessage = "Correct!"
             showFeedback()
@@ -4009,11 +4123,52 @@ struct Year1AdditionView: View {
     }
 }
 
+/// One Year 1 Subtraction question: a number take away a number no bigger than it, so the answer is never below 0. Two
+/// numbers from 0 to 9 are drawn and the larger goes first.
+///
+/// With Starting Out on, the two are drawn from 0 to 5 instead (the subtraction facts within 5), so there are 21
+/// questions. The usual questions already start from 9 or less, so this is what makes them smaller.
+struct Year1SubtractionQuestion: Equatable {
+    static let numbers = 0..<10
+    static let startingOutNumbers = 0...5
+
+    var first: Int
+    var second: Int
+
+    var answer: Int {
+        first - second
+    }
+
+    /// Every Starting Out question: each number from 0 to 5 take away each number no bigger than it.
+    static let startingOutQuestions: [Year1SubtractionQuestion] = startingOutNumbers.flatMap { first in
+        (0...first).map { Year1SubtractionQuestion(first: first, second: $0) }
+    }
+
+    static func random(startingOut: Bool = false) -> Year1SubtractionQuestion {
+        var generator = SystemRandomNumberGenerator()
+        return random(startingOut: startingOut, using: &generator)
+    }
+
+    /// With Starting Out off, the same two draws as always, with the larger put first, so the usual questions are
+    /// unchanged.
+    static func random<G: RandomNumberGenerator>(startingOut: Bool = false,
+                                                 using generator: inout G) -> Year1SubtractionQuestion {
+        let one: Int
+        let other: Int
+        if startingOut {
+            one = Int.random(in: startingOutNumbers, using: &generator)
+            other = Int.random(in: startingOutNumbers, using: &generator)
+        } else {
+            one = Int.random(in: numbers, using: &generator)
+            other = Int.random(in: numbers, using: &generator)
+        }
+        return Year1SubtractionQuestion(first: max(one, other), second: min(one, other))
+    }
+}
+
 struct Year1SubtractionView: View {
-    @State private var randomnumber1 = Int.random(in: 0..<10)
+    @State private var question = Year1SubtractionQuestion.random(startingOut: StartingOut.shared.isOn)
     @State private var isSidebarOpen : Bool = false
-    @State private var randomnumber2 = Int.random(in: 0..<10)
-    @State private var randomnumber3: Int = 0
     @State private var answerString: String = ""
     @EnvironmentObject var gameData: GameData
     @State private var responseMessage: String = ""
@@ -4036,8 +4191,8 @@ struct Year1SubtractionView: View {
 
             VStack(spacing: isCompact ? 8 : 20) {
 
-                Text("\(randomnumber1) - \(randomnumber2)")
-                    .accessibilityLabel("\(randomnumber1) minus \(randomnumber2)")
+                Text("\(question.first) - \(question.second)")
+                    .accessibilityLabel("\(question.first) minus \(question.second)")
                     .scaledFont(size: Metrics.contentWidth * 0.05)
                     .foregroundStyle(.onBackground)
                     .questionTop()
@@ -4110,9 +4265,6 @@ struct Year1SubtractionView: View {
             .compactWhileTyping($isCompact)
             .questionLayout(isSidebarOpen: $isSidebarOpen)
         }
-        .onAppear {
-            numberadjustment()
-        }
         .hidesAnswerMessage(whenChanged: [answerString], showMessage: $showMessage,
                             isAdvancing: { progress.isAdvancing })
         .navigationBarBackButtonHidden(true)
@@ -4130,7 +4282,7 @@ struct Year1SubtractionView: View {
             return
         }
 
-        if let answerInt = TypedAnswer.wholeNumber(answerString), answerInt == randomnumber1 - randomnumber2 {
+        if let answerInt = TypedAnswer.wholeNumber(answerString), answerInt == question.answer {
             guard progress.recordCorrectAnswer() else { return }
             responseMessage = "Correct!"
             showFeedback()
@@ -4150,17 +4302,6 @@ struct Year1SubtractionView: View {
         }
     }
     
-    private func numberadjustment() {
-        if randomnumber2 > randomnumber1 {
-            randomnumber3 = randomnumber1
-            randomnumber1 = randomnumber2
-            randomnumber2 = randomnumber3
-        } else {
-            randomnumber3 = 0
-        }
-    }
-
-    
     private func showFeedback() {
         // Not animated, so that the question can scroll Enter back into view. See `QuestionLayout`.
         showMessage = true
@@ -4175,12 +4316,10 @@ struct Year1SubtractionView: View {
     }
 
     private func resetQuestion() {
-        randomnumber1 = Int.random(in: 0..<10)
-        randomnumber2 = Int.random(in: 0..<10)
+        question = Year1SubtractionQuestion.random(startingOut: StartingOut.shared.isOn)
         answerString = ""
         responseMessage = ""
         progress.reset()
-        numberadjustment()
     }
 }
 
