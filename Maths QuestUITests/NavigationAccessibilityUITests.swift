@@ -275,8 +275,36 @@ final class NavigationAccessibilityUITests: MathsQuestUITestCase {
 
     // MARK: - The largest text size
 
-    /// At the largest accessibility text size, the menus fit, the question is bigger, and Addition can still be
-    /// answered with the keyboard up.
+    /// Drags the year menu up or down until `element` is wholly on the screen below the header. As in the Starting out
+    /// tests, the drags go along the left-hand edge, beside the cards, slowly and with a hold at the end.
+    @MainActor
+    private func scrollMenuUntilShown(_ element: XCUIElement, _ name: String,
+                                      file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: 10), "\(name) isn't on the menu.", file: file, line: line)
+        let window = windowFrame
+        let top = max(homeButton.frame.maxY, pointsLabel.frame.maxY, settingsButton.frame.maxY)
+        func isShown() -> Bool {
+            element.frame.minY >= top - 0.5 && element.frame.maxY <= window.maxY + 0.5
+        }
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let low = window.maxY - 80
+        let high = max(top + 40, low - 300)
+        var drags = 0
+        while !isShown() && drags < 8 {
+            let isBelow = element.frame.maxY > window.maxY + 0.5
+            origin.withOffset(CGVector(dx: window.minX + 8, dy: isBelow ? low : high))
+                .press(forDuration: 0.05,
+                       thenDragTo: origin.withOffset(CGVector(dx: window.minX + 8, dy: isBelow ? high : low)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
+            drags += 1
+        }
+        XCTAssertTrue(isShown(), "\(name) isn't wholly on the screen after \(drags) drags: \(element.frame), header "
+                      + "bottom \(top), window \(window).", file: file, line: line)
+    }
+
+    /// At the largest accessibility text size, the main menu fits, every Year 1 activity can be reached by scrolling
+    /// (with the Starting out card above them they don't all fit at once), the question is bigger, and Addition can
+    /// still be answered with the keyboard up.
     @MainActor
     func testLargestTextSize() throws {
         continueAfterFailure = true
@@ -290,8 +318,11 @@ final class NavigationAccessibilityUITests: MathsQuestUITestCase {
 
         openYear(1)
         for activity in Self.activities[1]! {
+            scrollMenuUntilShown(button(activity), activity)
             assertFullyVisible(button(activity), activity, within: window)
         }
+        attachScreenshot("Year 1, largest text, scrolled to the last activity")
+        scrollMenuUntilShown(button("Addition"), "Addition")
         openActivity("Addition")
         let start = currentPoints()
         let (a, b) = operands(using: "+")
@@ -705,8 +736,9 @@ final class NavigationAccessibilityUITests: MathsQuestUITestCase {
     @MainActor
     private func checkNavigationControls(inYears years: ClosedRange<Int>) throws {
         continueAfterFailure = true
-        launchApp()
         for year in years {
+            // Launched again for each year, as the interstitial ad can show on a menu 3 minutes after launch.
+            launchApp()
             openFromSidebar("Year \(year)")
             assertOnYearMenu(year)
             assertNavigationControl(homeButton, named: "Home", on: "Year \(year)")
