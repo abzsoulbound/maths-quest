@@ -1,7 +1,7 @@
 // Starts a local Cloud Firestore emulator for the Feedback UI tests (FeedbackBatchFBAUITests).
 //
 // The emulator listens only on 127.0.0.1, on a free port that is never 8080, and enforces the real
-// firebase/firestore.rules. It uses the app's own project id because the app's Firebase SDK names it in
+// firebase/firestore.rules. It uses the app's own project id because the app names it in
 // every request; nothing here or in the app's UI-test mode ever leaves this Mac.
 //
 // It prints one line, "MATHSQUEST_FEEDBACK_EMULATOR_PORT=<port>", then keeps running until it is

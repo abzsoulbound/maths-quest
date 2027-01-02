@@ -13,9 +13,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.4</string>
 	<key>CFBundleVersion</key>
-	<string>2</string>
-	<key>FirebaseAppDelegateProxyEnabled</key>
-	<false/>
+	<string>3</string>
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-4802921306068209~8909962123</string>
 	<key>NSAppTransportSecurity</key>

@@ -15,7 +15,6 @@
 //
 
 import Foundation
-import FirebaseFirestore
 import Testing
 @testable import Maths_Quest
 
@@ -202,18 +201,17 @@ struct FBAUITestFirestorePortTests {
     }
 
     @Test func aPortIsUsedOnlyInUITestLaunches() throws {
-        #expect(UITestFirestore.settings(forLaunchArguments: [UITestFirestore.portArgument, "9199"]) == nil)
-        let settings = try #require(UITestFirestore.settings(
+        #expect(UITestFirestore.server(forLaunchArguments: [UITestFirestore.portArgument, "9199"]) == nil)
+        let server = try #require(UITestFirestore.server(
             forLaunchArguments: ["Maths Quest", UITestFirestore.launchArgument, UITestFirestore.portArgument, "9199"]))
-        #expect(settings.host == "127.0.0.1:9199")
-        #expect(!settings.isSSLEnabled)
+        #expect(server.absoluteString == "http://127.0.0.1:9199")
     }
 
     @Test func withoutAPortTheUsualEmulatorIsUsed() throws {
         #expect(UITestFirestore.host(forLaunchArguments: []) == UITestFirestore.emulatorHost)
         #expect(UITestFirestore.host(forLaunchArguments: [UITestFirestore.launchArgument]) == UITestFirestore.emulatorHost)
-        let settings = try #require(UITestFirestore.settings(forLaunchArguments: [UITestFirestore.launchArgument]))
-        #expect(settings.host == UITestFirestore.emulatorHost)
+        let server = try #require(UITestFirestore.server(forLaunchArguments: [UITestFirestore.launchArgument]))
+        #expect(server.absoluteString == "http://\(UITestFirestore.emulatorHost)")
     }
 
     @Test func anUnusablePortFallsBackToTheUsualEmulator() {
@@ -240,14 +238,14 @@ struct FBAUITestFirestorePortTests {
 
     /// The option is inside the DEBUG-only enum, and the UI test and the emulator script agree with it.
     @Test func theWiringMatches() throws {
-        let appDelegate = try FBASource.text("Maths Quest/AppDelegate.swift")
-        let declaration = try FBASource.position(of: "enum UITestFirestore", in: appDelegate)
-        let option = try FBASource.position(of: "static let portArgument = \"-MathsQuestFirestorePort\"", in: appDelegate)
-        let endDebug = try FBASource.position(of: "#endif", in: appDelegate, after: declaration)
+        let sender = try FBASource.text("Maths Quest/FeedbackSender.swift")
+        let declaration = try FBASource.position(of: "enum UITestFirestore", in: sender)
+        let option = try FBASource.position(of: "static let portArgument = \"-MathsQuestFirestorePort\"", in: sender)
+        let endDebug = try FBASource.position(of: "#endif", in: sender, after: declaration)
         #expect(declaration < option)
         #expect(option < endDebug)
-        #expect(appDelegate.contains("settings.host = host(forLaunchArguments: arguments)"))
-        #expect(appDelegate.contains("return \"127.0.0.1:\\(port)\""))
+        #expect(sender.contains("http://\\(host(forLaunchArguments: arguments))"))
+        #expect(sender.contains("return \"127.0.0.1:\\(port)\""))
 
         let uiTest = try FBASource.text("Maths QuestUITests/FeedbackBatchFBAUITests.swift")
         #expect(uiTest.contains("\"\(UITestFirestore.portArgument)\""))

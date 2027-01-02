@@ -8,8 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		B6E9612B2D6EBE2C0027A9C3 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = B6E9612A2D6EBE2C0027A9C3 /* GoogleMobileAds */; };
-		B6E9612E2D6EBEC00027A9C3 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = B6E9612D2D6EBEC00027A9C3 /* FirebaseCore */; };
-		B6E961302D6EBEC00027A9C3 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = B6E9612F2D6EBEC00027A9C3 /* FirebaseFirestore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -55,12 +53,20 @@
 			);
 			target = B6DF36B72D49E7760086FB97 /* Maths QuestUITests */;
 		};
+		B6A1C0DE2EF0000100000001 /* Exceptions for "Maths Quest" folder in "Maths Quest" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"GoogleService-Info.plist",
+			);
+			target = B6DF369D2D49E7740086FB97 /* Maths Quest */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		B6DF36A02D49E7740086FB97 /* Maths Quest */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
+				B6A1C0DE2EF0000100000001 /* Exceptions for "Maths Quest" folder in "Maths Quest" target */,
 				B65986932D7A6232002B9EA1 /* Exceptions for "Maths Quest" folder in "Maths QuestTests" target */,
 				B65986942D7A6232002B9EA1 /* Exceptions for "Maths Quest" folder in "Maths QuestUITests" target */,
 			);
@@ -84,9 +90,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B6E9612E2D6EBEC00027A9C3 /* FirebaseCore in Frameworks */,
 				B6E9612B2D6EBE2C0027A9C3 /* GoogleMobileAds in Frameworks */,
-				B6E961302D6EBEC00027A9C3 /* FirebaseFirestore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -149,8 +153,6 @@
 			name = "Maths Quest";
 			packageProductDependencies = (
 				B6E9612A2D6EBE2C0027A9C3 /* GoogleMobileAds */,
-				B6E9612D2D6EBEC00027A9C3 /* FirebaseCore */,
-				B6E9612F2D6EBEC00027A9C3 /* FirebaseFirestore */,
 			);
 			productName = "Maths Mania";
 			productReference = B6DF369E2D49E7740086FB97 /* Maths Quest.app */;
@@ -236,7 +238,6 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				B6E961292D6EBE2C0027A9C3 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
-				B6E9612C2D6EBEC00027A9C3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B6DF369F2D49E7740086FB97 /* Products */;
@@ -453,8 +454,9 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				CODE_SIGN_ENTITLEMENTS = "Maths Quest.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_ASSET_PATHS = "\"Maths Quest/Preview Content\"";
 				ENABLE_PREVIEWS = YES;
@@ -487,8 +489,9 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				CODE_SIGN_ENTITLEMENTS = "Maths Quest.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "\"Maths Quest/Preview Content\"";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -632,14 +635,6 @@
 				minimumVersion = 12.0.0;
 			};
 		};
-		B6E9612C2D6EBEC00027A9C3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 11.9.0;
-			};
-		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -647,16 +642,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = B6E961292D6EBE2C0027A9C3 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
 			productName = GoogleMobileAds;
-		};
-		B6E9612D2D6EBEC00027A9C3 /* FirebaseCore */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = B6E9612C2D6EBEC00027A9C3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseCore;
-		};
-		B6E9612F2D6EBEC00027A9C3 /* FirebaseFirestore */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = B6E9612C2D6EBEC00027A9C3 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseFirestore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

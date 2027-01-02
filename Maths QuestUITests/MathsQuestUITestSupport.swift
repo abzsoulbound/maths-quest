@@ -10,7 +10,7 @@ import XCTest
 ///
 /// Every UI test keeps to these safety rules:
 /// - The app is launched with `launchArgument`. In Debug builds that points Firestore at the local
-///   emulator with an in-memory cache (`UITestFirestore` in AppDelegate.swift), so nothing a test
+///   emulator (`UITestFirestore` in FeedbackSender.swift), so nothing a test
 ///   does can reach the live feedback collection.
 /// - Taps go through `tap(_:)`, which refuses anything that would buy or restore a purchase or send
 ///   feedback. The simulator's StoreKit is the local RemoveAds.storekit once the unit tests have run
@@ -20,7 +20,7 @@ import XCTest
 /// - Each test launches the app afresh and finishes well within the 180 seconds before the first
 ///   interstitial is allowed, so an interstitial never appears in the middle of a test.
 class MathsQuestUITestCase: XCTestCase {
-    /// Must match `UITestFirestore.launchArgument` in AppDelegate.swift.
+    /// Must match `UITestFirestore.launchArgument` in FeedbackSender.swift.
     static let launchArgument = "-MathsQuestUITesting"
 
     static let feedbackPrivacyReminder = "Please don't write your name, school, address or anything else about you."
@@ -172,6 +172,9 @@ class MathsQuestUITestCase: XCTestCase {
         }
         if label == "Restore Purchases" {
             return "it would ask the App Store to restore purchases"
+        }
+        if label == "Send report" {
+            return "it would send a report about an ad"
         }
         if onFeedbackScreen && label == "Enter" {
             return "it would send feedback"

@@ -2,41 +2,31 @@
 //  Stage5AUITestSafetyTests.swift
 //  Maths QuestTests
 //
-//  Stage 5A: the UI tests launch the app with -MathsQuestUITesting. In Debug builds that points
-//  Firestore at the local emulator, with its cache in memory, before any screen can use Firestore,
-//  so a UI test can't write feedback to the live project, either straight away or from a write
-//  queued for a later launch. These tests check those settings, that they match the emulator in
-//  firebase/firebase.json, and that the UI tests and the app agree on the launch argument. Nothing
-//  here talks to Firestore.
+//  Stage 5A: the UI tests launch the app with -MathsQuestUITesting. In Debug builds that sends
+//  messages to the local Firestore emulator, so a UI test can't write feedback to the live project.
+//  These tests check that address, that it matches the emulator in firebase/firebase.json, and that
+//  the UI tests and the app agree on the launch argument. Nothing here talks to Firestore.
 //
 
 import Foundation
-import FirebaseFirestore
 import Testing
 @testable import Maths_Quest
 
 struct Stage5AUITestFirestoreTests {
-    @Test func ordinaryLaunchesKeepFirestoresOwnSettings() {
-        #expect(UITestFirestore.settings(forLaunchArguments: []) == nil)
-        #expect(UITestFirestore.settings(forLaunchArguments: ["Maths Quest", "-AppleLanguages", "(en)"]) == nil)
-        #expect(UITestFirestore.settings(forLaunchArguments: ["-MathsQuestUITestingOff"]) == nil)
+    @Test func ordinaryLaunchesUseTheLiveDatabase() {
+        #expect(UITestFirestore.server(forLaunchArguments: []) == nil)
+        #expect(UITestFirestore.server(forLaunchArguments: ["Maths Quest", "-AppleLanguages", "(en)"]) == nil)
+        #expect(UITestFirestore.server(forLaunchArguments: ["-MathsQuestUITestingOff"]) == nil)
+        #expect(FeedbackSender.liveServer.absoluteString == "https://firestore.googleapis.com")
     }
 
     @Test func uiTestLaunchesUseTheLocalEmulator() throws {
-        let settings = try #require(UITestFirestore.settings(forLaunchArguments: ["Maths Quest", UITestFirestore.launchArgument]))
-        #expect(settings.host == "127.0.0.1:8080")
-        #expect(settings.host == UITestFirestore.emulatorHost)
-        // The emulator doesn't speak TLS.
-        #expect(!settings.isSSLEnabled)
-    }
-
-    @Test func uiTestLaunchesKeepNothingOnDisk() throws {
-        let settings = try #require(UITestFirestore.settings(forLaunchArguments: [UITestFirestore.launchArgument]))
-        #expect(settings.cacheSettings is MemoryCacheSettings)
+        let server = try #require(UITestFirestore.server(forLaunchArguments: ["Maths Quest", UITestFirestore.launchArgument]))
+        #expect(server.absoluteString == "http://127.0.0.1:8080")
     }
 }
 
-// MARK: - Agreement with the emulator config, the UI tests and AppDelegate.swift
+// MARK: - Agreement with the emulator config, the UI tests and FeedbackSender.swift
 
 private enum Stage5ASource {
     static let projectFolder = URL(fileURLWithPath: #filePath)
@@ -45,10 +35,10 @@ private enum Stage5ASource {
 
     static let firebaseConfig = projectFolder.appendingPathComponent("firebase/firebase.json")
     static let uiTestSupport = projectFolder.appendingPathComponent("Maths QuestUITests/MathsQuestUITestSupport.swift")
-    static let appDelegate = projectFolder.appendingPathComponent("Maths Quest/AppDelegate.swift")
+    static let sender = projectFolder.appendingPathComponent("Maths Quest/FeedbackSender.swift")
 
     static var isAvailable: Bool {
-        [firebaseConfig, uiTestSupport, appDelegate].allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
+        [firebaseConfig, uiTestSupport, sender].allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     static func text(_ url: URL) throws -> String {
@@ -74,15 +64,14 @@ struct Stage5AUITestWiringTests {
         #expect(support.contains("app.launchArguments = [Self.launchArgument"))
     }
 
-    @Test func settingsAreAppliedAtLaunchInDebugBuildsOnly() throws {
-        let source = try Stage5ASource.text(Stage5ASource.appDelegate)
-        let launch = try #require(source.range(of: "didFinishLaunchingWithOptions"))
-        let configure = try #require(source.range(of: "FirebaseApp.configure()", range: launch.upperBound..<source.endIndex))
-        let apply = try #require(source.range(of: "Firestore.firestore().settings = settings", range: configure.upperBound..<source.endIndex))
-        let returns = try #require(source.range(of: "return true", range: apply.upperBound..<source.endIndex))
-        let debugOnly = try #require(source.range(of: "#if DEBUG", range: configure.upperBound..<apply.lowerBound))
-        let endDebug = try #require(source.range(of: "#endif", range: apply.upperBound..<returns.lowerBound))
-        #expect(debugOnly.lowerBound < endDebug.lowerBound)
+    @Test func theEmulatorIsUsedInDebugBuildsOnly() throws {
+        let source = try Stage5ASource.text(Stage5ASource.sender)
+        let server = try #require(source.range(of: "static var server: URL {"))
+        let debugOnly = try #require(source.range(of: "#if DEBUG", range: server.upperBound..<source.endIndex))
+        let emulator = try #require(source.range(of: "UITestFirestore.server(forLaunchArguments: ProcessInfo.processInfo.arguments)",
+                                                 range: debugOnly.upperBound..<source.endIndex))
+        let endDebug = try #require(source.range(of: "#endif", range: emulator.upperBound..<source.endIndex))
+        #expect(source.range(of: "return liveServer", range: endDebug.upperBound..<source.endIndex) != nil)
 
         // The switch itself isn't compiled into Release builds.
         let declaration = try #require(source.range(of: "enum UITestFirestore"))

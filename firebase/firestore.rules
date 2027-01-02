@@ -2,10 +2,9 @@ rules_version = '2';
 
 // Cloud Firestore security rules for Maths Quest (Firebase project maths-mania-8d613).
 //
-// The app has no sign-in. Its only Firestore access is FeedbackView.submitFeedback()
-// in Maths Quest/ContentView.swift:
-//
-//   db.collection("feedbacks").addDocument(data: ["text": feedbackText, "timestamp": Timestamp()])
+// The app has no sign-in. Its only Firestore access is FeedbackSender in
+// Maths Quest/FeedbackSender.swift, which adds one document to "feedbacks" with
+// the fields "text" and "timestamp", for Feedback and for Report an ad.
 //
 // So clients may create feedback in exactly that shape and nothing else. Reading and
 // deleting feedback is done in the Firebase console or with the Admin SDK, which are
@@ -17,8 +16,7 @@ service cloud.firestore {
 
     match /feedbacks/{feedbackId} {
       // No length limit beyond Firestore's 1 MiB document maximum: the app does not
-      // limit what users type and ignores write errors, so a limit here would make
-      // long feedback silently disappear. Add one only together with a matching
+      // limit what users type, so a limit here would stop long feedback being sent. Add one only together with a matching
       // client-side limit and error message.
       allow create: if request.resource.data.keys().hasOnly(['text', 'timestamp'])
                     && request.resource.data.keys().hasAll(['text', 'timestamp'])

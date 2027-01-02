@@ -653,14 +653,12 @@ struct Stage4BAdWiringTests {
         #expect(failed.contains("the question wasn't skipped"))
     }
 
-    /// The feedback screen shows the reminder. The Firestore payload is still only the text and a
-    /// timestamp, the shape the rules allow, with nothing that identifies the child.
+    /// The feedback screen shows the reminder, and sends nothing but what was typed. `FeedbackSenderTests` checks
+    /// that the message is only the text and a timestamp, the shape the rules allow.
     @Test func feedbackShowsTheReminderAndKeepsItsShape() throws {
         let body = try Stage4BSource.view("FeedbackView", in: try Stage4BSource.source())
         #expect(body.contains("Text(FeedbackView.privacyReminder)"))
-        let compact = body.filter { !$0.isWhitespace }
-        #expect(compact.contains(#"letfeedbackData:[String:Any]=["text":feedbackText,"timestamp":Timestamp()]"#))
-        #expect(compact.contains("addDocument(data:feedbackData)"))
-        #expect(Stage4BSource.count("addDocument(", in: body) == 1)
+        #expect(body.contains("unsent?.text == sent ? unsent! : FeedbackMessage(text: sent)"))
+        #expect(Stage4BSource.count("FeedbackSender.send(message)", in: body) == 1)
     }
 }

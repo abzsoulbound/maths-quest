@@ -2,9 +2,6 @@
 import SwiftUI
 import AVFoundation
 import PencilKit
-import Firebase
-import FirebaseCore
-import FirebaseFirestore
 import Foundation
 import GoogleMobileAds
 import StoreKit
@@ -637,6 +634,8 @@ class AdManager: NSObject, FullScreenContentDelegate {
 
     // Holds the ad on screen until it's dismissed, and stops a second ad opening on top of it.
     private var presentedAd: FullScreenPresentingAd?
+    /// Google's code for the last ad shown since the app opened, for Report an ad. It's kept in memory only.
+    private(set) var lastShownAdID: String?
     // True while the child is being asked whether to watch a Skip ad.
     private var isAskingToWatchSkipAd = false
     private var schedule = InterstitialSchedule()
@@ -700,6 +699,7 @@ class AdManager: NSObject, FullScreenContentDelegate {
         // Never over an alert, such as the No Internet message.
         guard let presenter = topViewController(from: nil), !(presenter is UIAlertController) else { return }
         presentedAd = ad
+        lastShownAdID = ad.responseInfo.responseIdentifier
         ad.present(from: presenter)
     }
 
@@ -769,6 +769,7 @@ class AdManager: NSObject, FullScreenContentDelegate {
         case .showAd:
             guard let ad = rewardedInterstitial else { return }
             presentedAd = ad
+            lastShownAdID = ad.responseInfo.responseIdentifier
             ad.present(from: topViewController(from: viewController)) {
                 onRewardEarned()
             }
@@ -1361,7 +1362,7 @@ enum Activity: String, CaseIterable, Hashable {
 
 /// A screen that can open on top of the main menu.
 enum Screen: Hashable {
-    case shop, feedback, information, removeAds, settings
+    case shop, feedback, information, removeAds, settings, reportAd
     case year(Int)
     case activity(Activity)
     case mixed(year: Int)
@@ -3120,14 +3121,14 @@ struct FeedbackView: View {
     @State private var isOffline = false
     /// From Enter until Firestore answers, so the same message can't be sent twice.
     @State private var isSending = false
+    /// A message that didn't send, kept so that trying it again can't store it twice.
+    @State private var unsent: FeedbackMessage?
     /// While the connection is checked, so its answer is acted on only once.
     @State private var isChecking = false
     @State private var status: SendStatus?
     /// Counts the messages, so the same one twice is read out again.
     @State private var statusCount = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private let db = Firestore.firestore()
 
     var body: some View {
         FormScreen(selectedTab: "Feedback", scrolls: false) {
@@ -3196,6 +3197,8 @@ struct FeedbackView: View {
                 .foregroundStyle(.onBackground)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+
+            PrivacyPolicyLink()
         }
     }
 
@@ -3230,14 +3233,14 @@ struct FeedbackView: View {
 
     private func submitFeedback() {
         let sent = feedbackText
-        let feedbackData: [String: Any] = [
-            "text": feedbackText,
-            "timestamp": Timestamp()
-        ]
+        let message = unsent?.text == sent ? unsent! : FeedbackMessage(text: sent)
+        unsent = message
 
-        db.collection("feedbacks").addDocument(data: feedbackData) { error in
+        Task {
+            let arrived = await FeedbackSender.send(message)
             isSending = false
-            if error == nil {
+            if arrived {
+                unsent = nil
                 // Unless more was typed while it was sending, which is kept.
                 if feedbackText == sent {
                     feedbackText = ""
@@ -3385,12 +3388,36 @@ struct RemoveAdsView: View {
     }
 }
 
+/// Where the privacy policy is, and what Settings says about it. The address is the one App Store Connect gives.
+enum PrivacyPolicy {
+    static let url = URL(string: "https://sites.google.com/view/mathsquestprivacypolicy")!
+    static let explanation = "For grown-ups: what information Maths Quest uses, and why."
+    static let linkHint = "Opens a web page in your browser."
+}
+
+/// A quiet link to the privacy policy, for screens where it sits straight on the background colour.
+struct PrivacyPolicyLink: View {
+    var body: some View {
+        Link(destination: PrivacyPolicy.url) {
+            Text("Privacy Policy")
+                .scaledFont(size: 16, maximum: 28)
+                .underline()
+                .foregroundStyle(.onBackground)
+                .frame(minWidth: Metrics.minimumTapSize, minHeight: Metrics.minimumTapSize)
+                .contentShape(Rectangle())
+        }
+        .accessibilityHint(PrivacyPolicy.linkHint)
+    }
+}
+
 struct SettingsView: View {
     @State private var name: String = ""
     @State private var showsSaved = false
     /// Counts the saves, so saving again reads "Name saved." out again.
     @State private var saves = 0
     @EnvironmentObject var gameData: GameData
+    @ObservedObject private var purchaseManager = PurchaseManager.shared
+    @EnvironmentObject private var navigator: AppNavigator
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -3405,6 +3432,12 @@ struct SettingsView: View {
             }
 
             volumeCard
+
+            if !purchaseManager.adsRemoved {
+                adsCard
+            }
+
+            privacyCard
         }
         // Typing again starts again, so "Name saved." goes.
         .onChange(of: name) { _, _ in
@@ -3489,6 +3522,54 @@ struct SettingsView: View {
         .card()
     }
 
+    /// Apple asks every app with ads for a way to report one that isn't suitable. See `ReportAdView`.
+    private var adsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Ads")
+                .scaledFont(size: 22, maximum: 34)
+                .fontWeight(.bold)
+                .foregroundStyle(.cardWords)
+                .accessibilityAddTraits(.isHeader)
+
+            Text("Tell us if an ad wasn't right for children.")
+                .scaledFont(size: 18, maximum: 30)
+                .foregroundStyle(.cardWords)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button("Report an ad") { navigator.open(.reportAd, from: .settings) }
+                .buttonStyle(FilledButtonStyle())
+                .frame(maxWidth: .infinity)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    /// Apple asks every app to link to its privacy policy somewhere easy to find. The policy is a web page, so the link
+    /// opens the browser.
+    private var privacyCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Privacy")
+                .scaledFont(size: 22, maximum: 34)
+                .fontWeight(.bold)
+                .foregroundStyle(.cardWords)
+                .accessibilityAddTraits(.isHeader)
+
+            Text(PrivacyPolicy.explanation)
+                .scaledFont(size: 18, maximum: 30)
+                .foregroundStyle(.cardWords)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Link("Privacy Policy", destination: PrivacyPolicy.url)
+                .buttonStyle(FilledButtonStyle())
+                .frame(maxWidth: .infinity)
+                .accessibilityHint(PrivacyPolicy.linkHint)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
     private func showSaved() {
         saves += 1
         withAnimation(reduceMotion ? nil : .default) { showsSaved = true }
@@ -3528,6 +3609,9 @@ struct MainMenuView: View {
                             }
                         }
                         .disabled(isSidebarOpen)
+
+                        PrivacyPolicyLink()
+                            .disabled(isSidebarOpen)
                     }
                     .padding()
                     .readableColumn()
@@ -10490,6 +10574,7 @@ struct ContentView: View {
                         .onAppear {
                             AdManager.shared.loadInterstitialAd()
                         }
+                        .asksForAgeRangeIfRequired()
                 } else {
                     NoInternetView()
                 }
@@ -10530,6 +10615,7 @@ struct ContentView: View {
         case .information: InformationView()
         case .removeAds: RemoveAdsView()
         case .settings: SettingsView()
+        case .reportAd: ReportAdView()
         case .year(1): Year1View()
         case .year(2): Year2View()
         case .year(3): Year3View()

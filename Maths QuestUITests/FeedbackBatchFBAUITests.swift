@@ -36,7 +36,7 @@ final class FeedbackBatchFBAUITests: MathsQuestUITestCase {
         app.textViews.matching(NSPredicate(format: "label == 'Your feedback'")).firstMatch
     }
 
-    /// Feedback's Enter. Only the two emulator tests tap it, and never with `tap(_:)`, which refuses.
+    /// Feedback's Enter. Only the emulator tests tap it, and never with `tap(_:)`, which refuses.
     var feedbackEnter: XCUIElement { button("Enter") }
 
     // MARK: - FB-02: one message, however often Enter is tapped
@@ -98,6 +98,73 @@ final class FeedbackBatchFBAUITests: MathsQuestUITestCase {
         try await Task.sleep(nanoseconds: 3_000_000_000)
         let arrived = try await emulator.messages()
         XCTAssertEqual(arrived, [], "Spaces alone were sent.")
+    }
+
+    // MARK: - Report an ad (1.4 (3))
+
+    func testAnAdReportIsSentOnce() async throws {
+        let emulator = try await FeedbackEmulator.started()
+        try await emulator.clear()
+        extraLaunchArguments = [Self.firestorePortArgument, String(emulator.port)]
+        launchApp()
+        openReportAnAd()
+        let send = button("Send report")
+        scrollIntoView( send)
+        try FeedbackEmulator.checkTheAppUsesThePortOption()
+        send.tap()
+        XCTAssertTrue(banner(["Please choose what was wrong first."]).waitForExistence(timeout: 5),
+                      "A report with nothing chosen wasn't refused.")
+
+        let choice = button("It wouldn't close")
+        scrollIntoView( choice)
+        tap(choice)
+        XCTAssertTrue(choice.isSelected, "The choice isn't shown as chosen.")
+        scrollIntoView( send)
+        send.tap()
+        XCTAssertTrue(banner(["Thank you! Your report was sent."]).waitForExistence(timeout: 15), "No thank-you.")
+        attachScreenshot("Report sent")
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        let arrived = try await emulator.messages()
+        XCTAssertEqual(arrived, ["[Ad report] It wouldn't close. Ad: not known"])
+    }
+
+    func testReportAnAdFitsAtTheLargestTextSize() throws {
+        continueAfterFailure = true
+        extraLaunchArguments = Self.largestText
+        launchApp()
+        openReportAnAd()
+        attachScreenshot("Report an ad, largest text, top")
+        for label in ["It was scary or upsetting", "It opened something I didn't want", "Something else", "Send report"] {
+            let element = button(label)
+            scrollIntoView( element)
+            XCTAssertGreaterThanOrEqual(element.frame.minX, windowFrame.minX, label)
+            XCTAssertLessThanOrEqual(element.frame.maxX, windowFrame.maxX, label)
+            XCTAssertGreaterThanOrEqual(element.frame.height, 43.5, label)
+        }
+        attachScreenshot("Report an ad, largest text, end")
+    }
+
+    private func openReportAnAd() {
+        openFromSidebar("Settings")
+        let report = button("Report an ad")
+        XCTAssertTrue(report.waitForExistence(timeout: 10), "Settings has no Report an ad.")
+        scrollIntoView( report)
+        tap(report)
+        XCTAssertTrue(button("It was scary or upsetting").waitForExistence(timeout: 10), "Report an ad didn't open.")
+    }
+
+    /// Scrolls until all of `element` is on the screen, whichever way it is.
+    private func scrollIntoView(_ element: XCUIElement) {
+        var swipes = 0
+        while swipes < 10, element.frame.maxY > windowFrame.maxY - 8 || element.frame.minY < windowFrame.minY + 100 {
+            if element.frame.minY < windowFrame.minY + 100 {
+                app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+            } else {
+                app.scrollViews.firstMatch.swipeUp(velocity: .slow)
+            }
+            swipes += 1
+            _ = waitForFrameToSettle(of: element)
+        }
     }
 
     // MARK: - FB-05: no reply
@@ -516,7 +583,7 @@ final class FeedbackBatchFBAUITests: MathsQuestUITestCase {
 /// request goes to 127.0.0.1 on the port it printed, never 8080.
 struct FeedbackEmulator {
     static let environmentKey = "MATHSQUEST_FEEDBACK_EMULATOR_PORT"
-    /// The app's own project, which its Firebase SDK names in every request. The script uses it too.
+    /// The app's own project, which it names in every request. The script uses it too.
     static let project = "maths-mania-8d613"
 
     struct Problem: Error, CustomStringConvertible {
@@ -548,13 +615,13 @@ struct FeedbackEmulator {
     /// The app under test is built from this checkout. Before Feedback's Enter is tapped, check that it has the
     /// option that points it at this emulator, so nothing goes to 127.0.0.1:8080 instead.
     static func checkTheAppUsesThePortOption() throws {
-        let appDelegate = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Maths Quest").appendingPathComponent("AppDelegate.swift")
-        guard let source = try? String(contentsOf: appDelegate, encoding: .utf8) else {
-            throw XCTSkip("Couldn't read \(appDelegate.path) to check the app uses the emulator's port, so nothing was sent.")
+        let sender = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Maths Quest").appendingPathComponent("FeedbackSender.swift")
+        guard let source = try? String(contentsOf: sender, encoding: .utf8) else {
+            throw XCTSkip("Couldn't read \(sender.path) to check the app uses the emulator's port, so nothing was sent.")
         }
         let option = "static let portArgument = \"\(FeedbackBatchFBAUITests.firestorePortArgument)\""
-        guard source.contains(option), source.contains("settings.host = host(forLaunchArguments: arguments)") else {
+        guard source.contains(option), source.contains("http://\\(host(forLaunchArguments: arguments))") else {
             throw XCTSkip("The app doesn't have the emulator port option, so nothing was sent.")
         }
     }

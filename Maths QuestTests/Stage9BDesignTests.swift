@@ -574,8 +574,11 @@ struct Stage9BFormScreenTests {
         let (gameData, cleanUp) = throwawayGame()
         defer { cleanUp() }
         let labels = spokenLabels(of: SettingsView(), gameData: gameData)
+        // Updated deliberately in 1.4 (3): the Ads card (only while ads are on) and the Privacy card come last.
         #expect(labels == ["Menu", "Points: 7", "Settings", "Name", "Name", "Enter", "SFX Volume",
-                           "Sound effects volume"])
+                           "Sound effects volume", "Ads", "Tell us if an ad wasn't right for children.",
+                           "Report an ad", "Privacy", "For grown-ups: what information Maths Quest uses, and why.",
+                           "Privacy Policy"])
     }
 
     @Test func settingsNameIsBelowThePoints() throws {
@@ -692,7 +695,7 @@ struct Stage9BSourceTests {
         // send(), checked above), and it is the only place that adds a message.
         #expect(Stage9BSource.count("{ send() }", in: body) == 1)
         #expect(Stage9BSource.count("submitFeedback()", in: body) == 2)
-        #expect(Stage9BSource.count("addDocument(", in: body) == 1)
+        #expect(Stage9BSource.count("FeedbackSender.send(", in: body) == 1)
     }
 
     /// The activities with a working-out pad hid their question when the keyboard came up (D9). The question scrolls

@@ -25,6 +25,8 @@ import { randomBytes } from 'node:crypto';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RULES_FILE = join(HERE, '..', 'firestore.rules');
 const SWIFT_FILE = join(HERE, '..', '..', 'Maths Quest', 'ContentView.swift');
+const SENDER_FILE = join(HERE, '..', '..', 'Maths Quest', 'FeedbackSender.swift');
+const PLIST_FILE = join(HERE, '..', '..', 'Maths Quest', 'GoogleService-Info.plist');
 const PROJECT = 'demo-maths-quest';
 
 const OPEN_RULES = `rules_version = '2';
@@ -185,6 +187,14 @@ describe('proposed rules: firebase/firestore.rules', () => {
   describe('feedback submission keeps working', () => {
     test('the app document, sent the way the iOS SDK sends addDocument', () => allowed(addDocument(feedback())));
     test('the app document, sent with REST createDocument', () => allowed(request('POST', '/feedbacks', 'anonymous', { fields: feedback() })));
+    test('the same message sent twice, when the first answer was lost, is stored once', async () => {
+      const path = `/feedbacks?documentId=${autoId()}`;
+      const first = await request('POST', path, 'anonymous', { fields: feedback() });
+      const second = await request('POST', path, 'anonymous', { fields: feedback() });
+      assert.equal(first.status, 200);
+      // FeedbackSender counts 409 as sent.
+      assert.equal(second.status, 409, second.body);
+    });
     test('a signed-in user, in case sign-in is added later', () => allowed(addDocument(feedback(), 'signedIn')));
     test('long feedback (100,000 characters): no length limit is imposed', () => allowed(addDocument(feedback('x'.repeat(100_000)))));
     test('whitespace-only, emoji and multi-line text, which the app accepts', async () => {
@@ -258,18 +268,27 @@ describe('harness self-check: fully open rules are detected', () => {
 });
 
 // Keeps the rules and the app in step: if the app's Firestore usage changes, update the rules.
-describe('client contract: Maths Quest/ContentView.swift', () => {
+describe('client contract: Maths Quest/FeedbackSender.swift', () => {
   const source = readFileSync(SWIFT_FILE, 'utf8');
+  const sender = readFileSync(SENDER_FILE, 'utf8');
 
-  test('the only Firestore call is addDocument on "feedbacks"', () => {
-    assert.deepEqual(source.match(/\.collection\("[^"]*"\)\.\w+/g), ['.collection("feedbacks").addDocument']);
-    for (const api of ['getDocument', 'addSnapshotListener', '.delete(', 'updateData', 'setData', 'collectionGroup', 'runTransaction']) {
-      assert.ok(!source.includes(api), `unexpected Firestore API in app: ${api}`);
+  test('the only Firestore call adds a document to "feedbacks"', () => {
+    assert.match(sender, /static let collection = "feedbacks"/);
+    assert.deepEqual(sender.match(/httpMethod = "\w+"/g), ['httpMethod = "POST"']);
+    for (const text of [source, sender]) {
+      for (const api of ['import Firebase', 'runQuery', ':commit', ':batchWrite', 'updateMask', '"PATCH"', '"DELETE"']) {
+        assert.ok(!text.includes(api), `unexpected Firestore use in app: ${api}`);
+      }
     }
+    assert.ok(!source.includes('firestore.googleapis.com'));
   });
 
   test('the feedback document has exactly the fields the rules allow', () => {
-    assert.match(source, /"text":\s*feedbackText,\s*"timestamp":\s*Timestamp\(\)\s*\]/);
+    assert.match(sender, /"fields":\s*\[\s*"text":\s*\["stringValue":\s*message\.text\],\s*"timestamp":\s*\["timestampValue":[^\]]*\]\s*\]/);
+  });
+
+  test('the app names the same project as GoogleService-Info.plist', () => {
+    assert.ok(readFileSync(PLIST_FILE, 'utf8').includes(`<string>${sender.match(/projectID = "([^"]+)"/)[1]}</string>`));
   });
 
   test('no hidden admin screen or cheat codes (MQ-04)', () => {
